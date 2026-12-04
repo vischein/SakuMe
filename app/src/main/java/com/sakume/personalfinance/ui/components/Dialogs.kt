@@ -925,7 +925,10 @@ private fun CardPickerField(
                         primary = primary(i),
                         secondary = secondary(i),
                         selected = selectedIndex == i,
-                        onClick = { onSelect(i) }
+                        onClick = { 
+                            onSelect(i) 
+                            open = false
+                            }
                     )
                 }
             }
