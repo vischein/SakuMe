@@ -60,6 +60,8 @@ import com.sakume.personalfinance.ui.theme.Red
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.sakume.personalfinance.ui.components.LocalBottomBarInset
+import androidx.compose.foundation.layout.PaddingValues
 
 @Composable
 fun BackupScreen(
@@ -89,6 +91,7 @@ fun BackupScreen(
     var pending by remember { mutableStateOf<BackupEntry?>(null) }
 
     LazyColumn(
+        contentPadding = PaddingValues(bottom = LocalBottomBarInset.current),
         modifier = Modifier
             .fillMaxSize()
             .background(Paper)

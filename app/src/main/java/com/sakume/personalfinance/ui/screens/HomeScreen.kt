@@ -146,6 +146,7 @@ import com.sakume.personalfinance.ui.transactionAccountLabel
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import com.sakume.personalfinance.ui.components.LocalBottomBarInset
 
 private const val HIDDEN_MONEY = "Rp******"
 private val ScreenPad = 16.dp
@@ -319,7 +320,7 @@ fun HomeScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 16.dp),
+            contentPadding = PaddingValues(bottom = 16.dp + LocalBottomBarInset.current),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item(key = "top_block") {

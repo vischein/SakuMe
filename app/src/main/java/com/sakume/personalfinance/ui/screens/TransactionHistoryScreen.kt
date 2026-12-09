@@ -130,6 +130,7 @@ import com.sakume.personalfinance.ui.theme.Red
 import com.sakume.personalfinance.ui.theme.RedSoft
 import com.sakume.personalfinance.ui.transactionAccountLabel
 import java.util.Calendar
+import com.sakume.personalfinance.ui.components.LocalBottomBarInset
 
 data class HistoryFilter(
     val type: String? = null,
@@ -466,7 +467,7 @@ fun TransactionHistoryScreen(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = bottomPad)
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = bottomPad + LocalBottomBarInset.current)
             ) {
                 item(key = "summary", contentType = "summary") {
                     SummaryCard(
@@ -589,7 +590,7 @@ fun TransactionHistoryScreen(
 
         AnimatedVisibility(
             visible = selectionMode,
-            modifier = Modifier.align(Alignment.BottomCenter),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomBarInset.current),
             enter = slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(180)),
             exit = slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(120))
         ) {

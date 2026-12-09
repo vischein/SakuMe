@@ -84,6 +84,7 @@ import com.sakume.personalfinance.ui.theme.Red
 import com.sakume.personalfinance.ui.theme.RedSoft
 import kotlin.math.ceil
 import kotlin.math.max
+import com.sakume.personalfinance.ui.components.LocalBottomBarInset
 
 private val dayNames = listOf(
     "", "Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"
@@ -198,7 +199,7 @@ fun InvestmentScreen(
 
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(bottom = 24.dp)
+            contentPadding = PaddingValues(bottom = 24.dp + LocalBottomBarInset.current)
         ) {
             if (segment == 0) {
                 if (goals.isEmpty()) {

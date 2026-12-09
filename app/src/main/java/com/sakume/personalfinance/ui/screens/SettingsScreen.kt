@@ -70,6 +70,8 @@ import com.sakume.personalfinance.ui.theme.Red
 import com.sakume.personalfinance.ui.theme.RedSoft
 import java.text.NumberFormat
 import java.util.Locale
+import com.sakume.personalfinance.ui.components.LocalBottomBarInset
+import androidx.compose.foundation.layout.PaddingValues
 
 @Composable
 fun SettingsScreen(
@@ -215,6 +217,7 @@ fun SettingsScreen(
 
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(bottom = LocalBottomBarInset.current),
             modifier = Modifier.fillMaxSize()
         ) {
             item {

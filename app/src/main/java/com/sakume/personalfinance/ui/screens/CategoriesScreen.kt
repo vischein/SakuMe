@@ -60,6 +60,8 @@ import com.sakume.personalfinance.ui.theme.Ink
 import com.sakume.personalfinance.ui.theme.Muted
 import com.sakume.personalfinance.ui.theme.Paper
 import com.sakume.personalfinance.ui.theme.Red
+import com.sakume.personalfinance.ui.components.LocalBottomBarInset
+import androidx.compose.foundation.layout.PaddingValues
 
 private fun kindLabel(kind: String) = when (kind) {
     CATEGORY_KIND_EXPENSE -> "Pengeluaran"
@@ -96,7 +98,11 @@ fun CategoriesScreen(
                 "jadi tidak bisa dihapus atau diganti namanya.",
             color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp)
         )
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(bottom = LocalBottomBarInset.current),
+            modifier = Modifier.fillMaxSize()
+        ) {
             items(categories, key = { it.id }) { c ->
                 Row(
                     Modifier

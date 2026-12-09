@@ -75,6 +75,7 @@ import com.sakume.personalfinance.ui.theme.Paper
 import com.sakume.personalfinance.ui.theme.Red
 import com.sakume.personalfinance.ui.theme.RedSoft
 import com.sakume.personalfinance.ui.urgency
+import com.sakume.personalfinance.ui.components.LocalBottomBarInset
 
 private val Hairline = Ink.copy(alpha = 0.0f)
 
@@ -124,7 +125,7 @@ fun BillsScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Paper),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp + LocalBottomBarInset.current),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         if (selecting) {

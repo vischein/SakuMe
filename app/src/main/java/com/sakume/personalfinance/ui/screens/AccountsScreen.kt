@@ -80,6 +80,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import androidx.compose.material.icons.filled.Edit
 import com.sakume.personalfinance.ui.theme.CardBg
+import com.sakume.personalfinance.ui.components.LocalBottomBarInset
 
 @Composable
 fun ManageAccountsScreen(
@@ -241,7 +242,7 @@ fun ManageAccountsScreen(
             LazyColumn(
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 24.dp, top = 2.dp),
+                contentPadding = PaddingValues(bottom = 24.dp + LocalBottomBarInset.current, top = 2.dp),
             ) {
                 itemsIndexed(localList, key = { _, a -> a.id }) { index, a ->
                     val count = tx.count { it.accountId == a.id }
