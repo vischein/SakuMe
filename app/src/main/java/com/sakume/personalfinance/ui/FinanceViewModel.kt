@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.sakume.personalfinance.data.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -105,6 +106,18 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    suspend fun attempt(action: suspend FinanceRepository.() -> Unit): String? =
+        viewModelScope.async {
+            try {
+                repo.action()
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.message ?: "Terjadi kesalahan"
+            }
+        }.await()
 
     fun addAccount(name: String, type: String, balance: Long, creditLimit: Long? = null, error: (String) -> Unit) =
         run({ addAccount(name, type, balance, creditLimit) }, error)

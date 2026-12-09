@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,6 +44,8 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.MutableLongState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -67,7 +70,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -143,19 +152,23 @@ private fun moneyFieldColors() = TextFieldDefaults.colors(
     focusedContainerColor = FieldBg,
     unfocusedContainerColor = FieldBg,
     disabledContainerColor = FieldBg,
+    errorContainerColor = FieldBg,
     focusedIndicatorColor = Color.Transparent,
     unfocusedIndicatorColor = Color.Transparent,
-    disabledIndicatorColor = Color.Transparent
+    disabledIndicatorColor = Color.Transparent,
+    errorIndicatorColor = Color.Transparent
 )
 
 @Composable
-private fun PlainMoneyField(value: String, onValueChange: (String) -> Unit, label: String) {
+private fun PlainMoneyField(value: String, onValueChange: (String) -> Unit, label: String, errorText: String? = null) {
     val displayText = formatRibuan(digitsOnly(value))
     TextField(
         value = TextFieldValue(displayText, TextRange(displayText.length)),
         onValueChange = { incoming -> onValueChange(digitsOnly(incoming.text).trimStart('0')) },
         label = { Text(label) },
         singleLine = true,
+        isError = errorText != null,
+        supportingText = errorText?.let { { Text(it) } },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
@@ -164,7 +177,7 @@ private fun PlainMoneyField(value: String, onValueChange: (String) -> Unit, labe
 }
 
 @Composable
-private fun AutoZeroMoneyField(value: String, onValueChange: (String) -> Unit, label: String) {
+private fun AutoZeroMoneyField(value: String, onValueChange: (String) -> Unit, label: String, errorText: String? = null) {
     val digits = digitsOnly(value)
     var auto by remember { mutableStateOf(digits.isEmpty()) }
     val active = auto && (digits.isEmpty() || (digits.length > AUTO_ZEROS && digits.endsWith(AUTO_ZEROS_STR)))
@@ -222,6 +235,8 @@ private fun AutoZeroMoneyField(value: String, onValueChange: (String) -> Unit, l
             },
             label = { Text(label) },
             singleLine = true,
+            isError = errorText != null,
+            supportingText = errorText?.let { { Text(it) } },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
@@ -237,13 +252,14 @@ private fun SheetField(
     label: String,
     isMoney: Boolean = false,
     autoThousand: Boolean = false,
-    singleLine: Boolean = true
+    singleLine: Boolean = true,
+    errorText: String? = null
 ) {
     if (isMoney) {
         if (autoThousand) {
-            AutoZeroMoneyField(value, onValueChange, label)
+            AutoZeroMoneyField(value, onValueChange, label, errorText)
         } else {
-            PlainMoneyField(value, onValueChange, label)
+            PlainMoneyField(value, onValueChange, label, errorText)
         }
     } else {
         TextField(
@@ -262,17 +278,12 @@ private fun SheetField(
             }) },
             label = { Text(label) },
             singleLine = singleLine,
+            isError = errorText != null,
+            supportingText = errorText?.let { { Text(it) } },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = FieldBg,
-                unfocusedContainerColor = FieldBg,
-                disabledContainerColor = FieldBg,
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-                disabledIndicatorColor = Color.Transparent
-            )
+            colors = moneyFieldColors()
         )
     }
 }
@@ -284,7 +295,8 @@ private fun SheetButton(
     modifier: Modifier = Modifier,
     primary: Boolean = true,
     destructive: Boolean = false,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    loading: Boolean = false
 ) {
     val bg = when {
         destructive -> Red
@@ -297,20 +309,71 @@ private fun SheetButton(
     }
     Button(
         onClick = onClick,
-        enabled = enabled,
+        enabled = enabled && !loading,
         modifier = modifier.height(48.dp),
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = bg,
             contentColor = fg,
-            disabledContainerColor = CancelBg,
-            disabledContentColor = Muted
+            disabledContainerColor = if (loading) bg else CancelBg,
+            disabledContentColor = if (loading) fg else Muted
         ),
         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp)
     ) {
-        Text(text, fontWeight = FontWeight.SemiBold)
+        if (loading) {
+            CircularProgressIndicator(color = fg, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+        } else {
+            Text(text, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
+
+@Stable
+private class FormSubmit(private val scope: CoroutineScope) {
+    var submitting by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<String?>(null)
+
+    fun run(action: suspend () -> String?, onSuccess: () -> Unit) {
+        if (submitting) return
+        submitting = true
+        error = null
+        scope.launch {
+            val result = try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e.message ?: "Terjadi kesalahan"
+            }
+            submitting = false
+            if (result == null) onSuccess() else error = result
+        }
+    }
+}
+
+@Composable
+private fun rememberFormSubmit(): FormSubmit {
+    val scope = rememberCoroutineScope()
+    return remember(scope) { FormSubmit(scope) }
+}
+
+@Composable
+private fun SubmitErrorText(message: String?) {
+    if (message == null) return
+    Spacer(Modifier.height(10.dp))
+    Text(
+        message,
+        color = Red,
+        fontSize = 13.sp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Polite }
+    )
+}
+
+private fun moneyError(digits: String, touched: Boolean): String? =
+    if (touched && (digits.toLongOrNull() ?: 0L) <= 0L) "Nominal harus lebih dari nol" else null
 
 @Composable
 fun CategoryGrid(
@@ -450,15 +513,18 @@ fun FormDialog(
     categoryOptionsFor: ((String) -> List<CategoryEntity>)? = null,
     initialCategoryId: String? = null,
     categoryAfterField: Int = 0,
+    fieldError: (index: Int, value: String) -> String? = { _, _ -> null },
     onDismiss: () -> Unit,
-    onSave: (List<String>) -> Unit
+    onSave: suspend (List<String>) -> String?
 ) {
+    val submit = rememberFormSubmit()
     var pickedCategoryId by rememberSaveable(title) { mutableStateOf(initialCategoryId) }
     val values = rememberSaveable(title, saver = StringListSaver) {
         mutableStateListOf<String>().apply {
             fields.indices.forEach { i -> add(initialValues.getOrElse(i) { "" }) }
         }
     }
+    var touchedMask by rememberSavedInt(title) { 0 }
     var selectedOpt by rememberSavedInt(title) { initialOptionIndex.coerceIn(0, maxOf(options.lastIndex, 0)) }
     var selectedExtra by rememberSavedInt(title) { initialExtraIndex.coerceIn(0, maxOf(extraOptions.lastIndex, 0)) }
     var selectedTertiary by rememberSavedInt(title) {
@@ -544,12 +610,45 @@ fun FormDialog(
         }
     }
 
+    fun isMoneyField(i: Int): Boolean {
+        val f = fields[i]
+        return i in moneyFields || f.contains("Nominal", true) || f.contains("Saldo", true) || f.contains("Target", true)
+    }
+
+    fun fieldProblem(i: Int): String? {
+        val v = values[i]
+        fieldError(i, v)?.let { return it }
+        if (i in requiredFields) {
+            if (isMoneyField(i)) {
+                if ((digitsOnly(v).toLongOrNull() ?: 0L) <= 0L) return "Nominal harus lebih dari nol"
+            } else if (v.isBlank()) {
+                return "Wajib diisi"
+            }
+        }
+        return null
+    }
+
+    fun shownProblem(i: Int): String? = if (touchedMask and (1 shl i) != 0) fieldProblem(i) else null
+
     val categoryChoices = categoryOptionsFor
         ?.invoke(options.getOrElse(selectedOpt) { options.firstOrNull().orEmpty() })
         .orEmpty()
         .sortedBy { it.sortOrder }
     val effectiveCategoryId: String? =
         pickedCategoryId?.takeIf { id -> categoryChoices.any { it.id == id } }
+
+    val canSubmit = fields.indices.none { fieldProblem(it) != null } &&
+        (categoryOptionsFor == null || effectiveCategoryId != null)
+
+    val editKey = listOf(
+        values.toList(), selectedOpt, selectedExtra, selectedTertiary,
+        effectiveCategoryId, dueDateMillis, transactionDateMillis
+    )
+    LaunchedEffect(editKey) {
+        submit.error = null
+    }
+
+    val guardedDismiss: () -> Unit = { if (!submit.submitting) onDismiss() }
 
     val optionsBlock: @Composable () -> Unit = {
         if (options.isNotEmpty()) {
@@ -575,7 +674,7 @@ fun FormDialog(
         }
     }
 
-    AppBottomSheet(onDismiss) {
+    AppBottomSheet(guardedDismiss) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -682,13 +781,14 @@ fun FormDialog(
             fields.forEachIndexed { i, field ->
                 if (optionBeforeField == i) optionsBlock()
                 val suggestions = fieldSuggestions[i].orEmpty()
-                if (suggestions.isNotEmpty() && !(i in moneyFields || field.contains("Nominal", true) || field.contains("Saldo", true) || field.contains("Target", true))) {
+                if (suggestions.isNotEmpty() && !isMoneyField(i)) {
                     Box {
                         SheetField(
                             value = values[i],
-                            onValueChange = { values[i] = it },
+                            onValueChange = { values[i] = it; touchedMask = touchedMask or (1 shl i) },
                             label = field,
-                            isMoney = false
+                            isMoney = false,
+                            errorText = shownProblem(i)
                         )
                     }
                     val shown = suggestions.take(12)
@@ -698,16 +798,17 @@ fun FormDialog(
                         onSelect = { values[i] = shown[it] }
                     )
                 } else {
-                    val money = i in moneyFields || field.contains("Nominal", true) || field.contains("Saldo", true) || field.contains("Target", true)
+                    val money = isMoneyField(i)
                     val autoZeros = money &&
                         field.contains("Nominal", ignoreCase = true) &&
                         !field.contains("Total", ignoreCase = true)
                     SheetField(
                         value = values[i],
-                        onValueChange = { values[i] = it },
+                        onValueChange = { values[i] = it; touchedMask = touchedMask or (1 shl i) },
                         label = field,
                         isMoney = money,
-                        autoThousand = autoZeros
+                        autoThousand = autoZeros,
+                        errorText = shownProblem(i)
                     )
                 }
                 if (categoryOptionsFor != null && i == categoryAfterField) {
@@ -785,9 +886,10 @@ fun FormDialog(
                 OptionCardList(tertiaryOptions, selectedTertiary, tertiaryDisplay, tertiaryOptionSecondary) { selectedTertiary = it }
             }
         }
+        SubmitErrorText(submit.error)
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SheetButton("Batal", onDismiss, Modifier.weight(1f), primary = false)
+            SheetButton("Batal", onDismiss, Modifier.weight(1f), primary = false, enabled = !submit.submitting)
             SheetButton("Simpan", {
                 val result = values.toMutableList()
                 if (includeDueDate) result.add(dueDateMillis?.toString().orEmpty())
@@ -815,10 +917,8 @@ fun FormDialog(
                 if (extraOptions.isNotEmpty()) result.add(extraOptions.getOrElse(selectedExtra) { extraOptions.first() })
                 if (tertiaryOptions.isNotEmpty()) result.add(tertiaryOptions.getOrElse(selectedTertiary) { tertiaryOptions.first() })
                 if (categoryOptionsFor != null) result.add(effectiveCategoryId.orEmpty())
-                onSave(result)
-            }, Modifier.weight(1f), primary = true,
-                enabled = requiredFields.all { values[it].isNotBlank() } &&
-                    (categoryOptionsFor == null || effectiveCategoryId != null))
+                submit.run({ onSave(result) }, onDismiss)
+            }, Modifier.weight(1f), primary = true, enabled = canSubmit, loading = submit.submitting)
         }
     }
 
@@ -855,9 +955,11 @@ fun CashTransferDialog(
     isCash: (AccountEntity) -> Boolean,
     initialWithdraw: Boolean = true,
     onDismiss: () -> Unit,
-    onConfirm: (isWithdraw: Boolean, otherAccount: AccountEntity, cashAccount: AccountEntity, amount: Long, note: String) -> Unit
+    onConfirm: suspend (isWithdraw: Boolean, otherAccount: AccountEntity, cashAccount: AccountEntity, amount: Long, note: String) -> String?
 ) {
     val context = LocalContext.current
+    val submit = rememberFormSubmit()
+    var amountTouched by rememberSaveable { mutableStateOf(false) }
     val cashAccounts = accounts.filter(isCash)
     val otherAccounts = accounts.filterNot(isCash)
 
@@ -870,7 +972,7 @@ fun CashTransferDialog(
     val otherAccount = otherAccounts.firstOrNull { it.id == otherSelected } ?: otherAccounts.firstOrNull()
     val cashAccount = cashAccounts.firstOrNull { it.id == cashSelected } ?: cashAccounts.firstOrNull()
 
-    AppBottomSheet(onDismiss) {
+    AppBottomSheet({ if (!submit.submitting) onDismiss() }) {
         Text(if (isWithdraw) "Tarik tunai" else "Setor tunai", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Ink)
         Spacer(Modifier.height(14.dp))
 
@@ -893,12 +995,13 @@ fun CashTransferDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SheetField(
                     value = amountDigits,
-                    onValueChange = { amountDigits = it },
+                    onValueChange = { amountDigits = it; amountTouched = true; submit.error = null },
                     label = "Nominal",
                     isMoney = true,
-                    autoThousand = true
+                    autoThousand = true,
+                    errorText = moneyError(amountDigits, amountTouched)
                 )
-                SheetField(value = note, onValueChange = { note = it }, label = "Catatan (opsional)")
+                SheetField(value = note, onValueChange = { note = it; submit.error = null }, label = "Catatan (opsional)")
 
                 val cashName = { a: AccountEntity -> if (isCash(a)) "Cash" else a.name }
 
@@ -918,9 +1021,10 @@ fun CashTransferDialog(
             }
         }
 
+        SubmitErrorText(submit.error)
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SheetButton("Batal", onDismiss, Modifier.weight(1f), primary = false)
+            SheetButton("Batal", onDismiss, Modifier.weight(1f), primary = false, enabled = !submit.submitting)
             SheetButton(
                 if (isWithdraw) "Tarik" else "Setor",
                 {
@@ -928,12 +1032,13 @@ fun CashTransferDialog(
                     val other = otherAccount
                     val cash = cashAccount
                     if (other != null && cash != null && amount > 0) {
-                        onConfirm(isWithdraw, other, cash, amount, note)
+                        submit.run({ onConfirm(isWithdraw, other, cash, amount, note) }, onDismiss)
                     }
                 },
                 Modifier.weight(1f),
                 primary = true,
-                enabled = otherAccount != null && cashAccount != null && (amountDigits.toLongOrNull() ?: 0L) > 0
+                enabled = otherAccount != null && cashAccount != null && (amountDigits.toLongOrNull() ?: 0L) > 0,
+                loading = submit.submitting
             )
         }
     }
@@ -1088,23 +1193,26 @@ fun WeeklyScheduleDialog(
     title: String,
     accounts: List<AccountEntity>,
     onDismiss: () -> Unit,
-    onConfirm: (account: AccountEntity, amount: Long, dayOfWeek: Int) -> Unit
+    onConfirm: suspend (account: AccountEntity, amount: Long, dayOfWeek: Int) -> String?
 ) {
     val context = LocalContext.current
+    val submit = rememberFormSubmit()
+    var amountTouched by rememberSaveable { mutableStateOf(false) }
     var amountDigits by rememberSaveable { mutableStateOf("") }
     var day by rememberSavedInt { 2 }
     var selected by rememberSaveable { mutableStateOf(accounts.firstOrNull()?.id ?: "") }
 
-    AppBottomSheet(onDismiss) {
+    AppBottomSheet({ if (!submit.submitting) onDismiss() }) {
         Text(title, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Ink)
         Spacer(Modifier.height(14.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SheetField(
                 value = amountDigits,
-                onValueChange = { amountDigits = it },
+                onValueChange = { amountDigits = it; amountTouched = true; submit.error = null },
                 label = "Nominal per minggu",
                 isMoney = true,
-                autoThousand = true
+                autoThousand = true,
+                errorText = moneyError(amountDigits, amountTouched)
             )
             Text("Hari (Senin–Minggu)", color = Muted, fontSize = 12.sp)
             SegmentedChips(
@@ -1115,21 +1223,23 @@ fun WeeklyScheduleDialog(
             Text("Dari rekening", color = Muted, fontSize = 12.sp)
             AccountCardList(accounts, selected) { selected = it }
         }
+        SubmitErrorText(submit.error)
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SheetButton("Batal", onDismiss, Modifier.weight(1f), primary = false)
+            SheetButton("Batal", onDismiss, Modifier.weight(1f), primary = false, enabled = !submit.submitting)
             SheetButton(
                 "Simpan",
                 {
                     val account = accounts.firstOrNull { it.id == selected }
                     if (account != null) {
                         val amount = (amountDigits.toLongOrNull() ?: 0L)
-                        onConfirm(account, amount, day)
+                        submit.run({ onConfirm(account, amount, day) }, onDismiss)
                     }
                 },
                 Modifier.weight(1f),
                 primary = true,
-                enabled = accounts.isNotEmpty()
+                enabled = accounts.isNotEmpty() && (amountDigits.toLongOrNull() ?: 0L) > 0,
+                loading = submit.submitting
             )
         }
     }
@@ -1145,14 +1255,16 @@ fun InvestmentTransferDialog(
     feeLabel: String = "Biaya Admin",
     showFee: Boolean = true,
     onDismiss: () -> Unit,
-    onConfirm: (account: AccountEntity, amount: Long, adminFee: Long) -> Unit
+    onConfirm: suspend (account: AccountEntity, amount: Long, adminFee: Long) -> String?
 ) {
     val context = LocalContext.current
+    val submit = rememberFormSubmit()
+    var amountTouched by rememberSaveable { mutableStateOf(false) }
     var amountDigits by rememberSaveable { mutableStateOf("") }
     var feeDigits by rememberSaveable { mutableStateOf("") }
     var selected by rememberSaveable { mutableStateOf(accounts.firstOrNull()?.id ?: "") }
 
-    AppBottomSheet(onDismiss) {
+    AppBottomSheet({ if (!submit.submitting) onDismiss() }) {
         Text(title, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Ink)
         if (infoText != null) {
             Spacer(Modifier.height(4.dp))
@@ -1162,26 +1274,28 @@ fun InvestmentTransferDialog(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SheetField(
                 value = amountDigits,
-                onValueChange = { amountDigits = it },
+                onValueChange = { amountDigits = it; amountTouched = true; submit.error = null },
                 label = amountLabel,
                 isMoney = true,
-                autoThousand = true
+                autoThousand = true,
+                errorText = moneyError(amountDigits, amountTouched)
             )
             if (showFee) {
                 SheetField(
                     value = feeDigits,
-                    onValueChange = { feeDigits = it },
+                    onValueChange = { feeDigits = it; submit.error = null },
                     label = feeLabel,
                     isMoney = true,
                     autoThousand = false
                 )
             }
             Text(accountLabel, color = Muted, fontSize = 12.sp)
-            AccountCardList(accounts, selected) { selected = it }
+            AccountCardList(accounts, selected) { selected = it; submit.error = null }
         }
+        SubmitErrorText(submit.error)
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SheetButton("Batal", onDismiss, Modifier.weight(1f), primary = false)
+            SheetButton("Batal", onDismiss, Modifier.weight(1f), primary = false, enabled = !submit.submitting)
             SheetButton(
                 "Simpan",
                 {
@@ -1189,12 +1303,13 @@ fun InvestmentTransferDialog(
                     if (account != null) {
                         val amount = (amountDigits.toLongOrNull() ?: 0L)
                         val fee = if (showFee) feeDigits.toLongOrNull() ?: 0L else 0L
-                        onConfirm(account, amount, fee)
+                        submit.run({ onConfirm(account, amount, fee) }, onDismiss)
                     }
                 },
                 Modifier.weight(1f),
                 primary = true,
-                enabled = accounts.isNotEmpty()
+                enabled = accounts.isNotEmpty() && (amountDigits.toLongOrNull() ?: 0L) > 0,
+                loading = submit.submitting
             )
         }
     }
@@ -1205,10 +1320,11 @@ fun AccountPickerDialog(
     title: String,
     accounts: List<AccountEntity>,
     onDismiss: () -> Unit,
-    onSelect: (AccountEntity) -> Unit
+    onSelect: suspend (AccountEntity) -> String?
 ) {
+    val submit = rememberFormSubmit()
     var selected by rememberSaveable { mutableStateOf(accounts.firstOrNull()?.id ?: "") }
-    AppBottomSheet(onDismiss) {
+    AppBottomSheet({ if (!submit.submitting) onDismiss() }) {
         Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink)
         Spacer(Modifier.height(10.dp))
         if (accounts.isEmpty()) {
@@ -1223,20 +1339,22 @@ fun AccountPickerDialog(
                         primary = a.name,
                         secondary = rupiah(a.balance),
                         selected = selected == a.id,
-                        onClick = { selected = a.id }
+                        onClick = { selected = a.id; submit.error = null }
                     )
                 }
             }
         }
+        SubmitErrorText(submit.error)
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SheetButton("Batal", onDismiss, Modifier.weight(1f), primary = false)
+            SheetButton("Batal", onDismiss, Modifier.weight(1f), primary = false, enabled = !submit.submitting)
             SheetButton(
                 "Pilih",
-                { accounts.firstOrNull { it.id == selected }?.let(onSelect) },
+                { accounts.firstOrNull { it.id == selected }?.let { acc -> submit.run({ onSelect(acc) }, onDismiss) } },
                 Modifier.weight(1f),
                 primary = true,
-                enabled = accounts.isNotEmpty()
+                enabled = accounts.isNotEmpty(),
+                loading = submit.submitting
             )
         }
     }
@@ -1250,8 +1368,10 @@ fun DebtPaymentDialog(
     paid: Long,
     accounts: List<AccountEntity>,
     onDismiss: () -> Unit,
-    onConfirm: (account: AccountEntity, amount: Long) -> Unit
+    onConfirm: suspend (account: AccountEntity, amount: Long) -> String?
 ) {
+    val submit = rememberFormSubmit()
+    var amountTouched by rememberSaveable { mutableStateOf(false) }
     val remaining = (total - paid).coerceAtLeast(0L)
     // Terisi sisa tagihan sejak awal -> field mulai dalam mode manual (angka sebenarnya, tanpa nol otomatis).
     var amountDigits by rememberSaveable { mutableStateOf(if (remaining > 0L) remaining.toString() else "") }
@@ -1260,7 +1380,7 @@ fun DebtPaymentDialog(
     val amount = amountDigits.toLongOrNull() ?: 0L
     val valid = amount in 1L..remaining && accounts.isNotEmpty()
 
-    AppBottomSheet(onDismiss) {
+    AppBottomSheet({ if (!submit.submitting) onDismiss() }) {
         Text(title, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Ink)
         Spacer(Modifier.height(6.dp))
         Text(
@@ -1271,15 +1391,14 @@ fun DebtPaymentDialog(
         Spacer(Modifier.height(7.dp))
         SheetField(
             value = amountDigits,
-            onValueChange = { amountDigits = it },
+            onValueChange = { amountDigits = it; amountTouched = true; submit.error = null },
             label = "Nominal $actionLabel",
             isMoney = true,
-            autoThousand = true
+            autoThousand = true,
+            errorText = if (amount > remaining) "Nominal melebihi sisa (${rupiah(remaining)})"
+            else moneyError(amountDigits, amountTouched)
         )
-        if (amount > remaining) {
-            Spacer(Modifier.height(6.dp))
-            Text("Nominal melebihi sisa (${rupiah(remaining)})", color = Red, fontSize = 12.sp)
-        } else if (amount in 1L until remaining) {
+        if (amount in 1L until remaining) {
             Spacer(Modifier.height(6.dp))
             Text("Sisa setelah ini ${rupiah(remaining - amount)}", color = Ink, fontSize = 12.sp)
         } else if (amount == remaining && remaining > 0L) {
@@ -1289,29 +1408,40 @@ fun DebtPaymentDialog(
         Spacer(Modifier.height(6.dp))
         Text("Rekening", color = Muted, fontSize = 12.sp)
         Spacer(Modifier.height(4.dp))
-        AccountCardList(accounts, selected) { selected = it }
+        AccountCardList(accounts, selected) { selected = it; submit.error = null }
+        SubmitErrorText(submit.error)
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SheetButton("Batal", onDismiss, Modifier.weight(1f), primary = false)
+            SheetButton("Batal", onDismiss, Modifier.weight(1f), primary = false, enabled = !submit.submitting)
             SheetButton(
                 if (amount == remaining) "Lunasi" else "Simpan",
-                { accounts.firstOrNull { it.id == selected }?.let { onConfirm(it, amount) } },
+                { accounts.firstOrNull { it.id == selected }?.let { acc -> submit.run({ onConfirm(acc, amount) }, onDismiss) } },
                 Modifier.weight(1f),
                 primary = true,
-                enabled = valid
+                enabled = valid,
+                loading = submit.submitting
             )
         }
     }
 }
 
 @Composable
-fun ConfirmDialog(title: String, confirm: () -> Unit, cancel: () -> Unit) {
-    AppBottomSheet(cancel) {
+fun ConfirmDialog(title: String, confirm: suspend () -> String?, cancel: () -> Unit) {
+    val submit = rememberFormSubmit()
+    AppBottomSheet({ if (!submit.submitting) cancel() }) {
         Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink)
+        SubmitErrorText(submit.error)
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SheetButton("Batal", cancel, Modifier.weight(1f), primary = false)
-            SheetButton("Ya, lanjutkan", confirm, Modifier.weight(1f), primary = true, destructive = true)
+            SheetButton("Batal", cancel, Modifier.weight(1f), primary = false, enabled = !submit.submitting)
+            SheetButton(
+                "Ya, lanjutkan",
+                { submit.run({ confirm() }, cancel) },
+                Modifier.weight(1f),
+                primary = true,
+                destructive = true,
+                loading = submit.submitting
+            )
         }
     }
 }
