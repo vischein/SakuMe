@@ -108,6 +108,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.sakume.personalfinance.data.AccountEntity
+import com.sakume.personalfinance.data.summarizeFlow
 import com.sakume.personalfinance.data.BillEntity
 import com.sakume.personalfinance.data.DebtEntity
 import com.sakume.personalfinance.data.InvestmentEntity
@@ -178,7 +179,6 @@ private fun rememberToday(): Long {
 
 private fun moneyText(hidden: Boolean, value: Long): String = if (hidden) HIDDEN_MONEY else rupiah(value)
 
-private data class MonthFlow(val income: Long, val expense: Long)
 
 private data class BillGroup(
     val provider: String,
@@ -200,7 +200,8 @@ fun HomeScreen(
     debts: List<DebtEntity>,
     onAction: (String) -> Unit,
     onOpenSettings: () -> Unit = {},
-    onSeeAllTx: () -> Unit = {}
+    onSeeAllTx: () -> Unit = {},
+    onStatusBarDark: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     var hideBalance by remember { mutableStateOf(AppPrefs.hideHomeBalance(context)) }
@@ -209,19 +210,7 @@ fun HomeScreen(
     val total = remember(accounts) { accounts.sumOf { it.balance } }
     val creditOwed = remember(accounts) { accounts.creditOwedTotal() }
     val cashTotal = remember(accounts) { accounts.filter { isCashAccount(it) }.sumOf { it.balance } }
-    val monthFlow = remember(tx) {
-        val monthStart = startOfMonthMillis()
-        var income = 0L
-        var expense = 0L
-        for (t in tx) {
-            if (t.dateMillis < monthStart) continue
-            when (t.type) {
-                "income" -> income += t.amount
-                "expense" -> expense += t.amount
-            }
-        }
-        MonthFlow(income, expense)
-    }
+    val monthFlow = remember(tx) { tx.summarizeFlow(startMillis = startOfMonthMillis()) }
     val miniAccounts = remember(accounts) { accounts.filterNot { isCashAccount(it) } }
     val unpaidBills = remember(bills) { bills.filterNot { it.isPaid } }
     val unpaidTotal = remember(unpaidBills) { unpaidBills.sumOf { it.amount } }
@@ -304,23 +293,14 @@ fun HomeScreen(
     val statusBarOverDark by remember(topInsetPx) {
         derivedStateOf {
             val first = listState.layoutInfo.visibleItemsInfo.firstOrNull()
-            showBar || (first != null && first.index == 0 && first.offset + first.size > topInsetPx)
+            when {
+                showBar -> true
+                first == null -> listState.firstVisibleItemIndex == 0
+                else -> first.index == 0 && first.offset + first.size > topInsetPx
+            }
         }
     }
-    val view = LocalView.current
-    DisposableEffect(view) {
-        val window = view.context.findActivity()?.window
-        if (window == null) {
-            onDispose { }
-        } else {
-            val controller = WindowCompat.getInsetsController(window, view)
-            onDispose { controller.isAppearanceLightStatusBars = true }
-        }
-    }
-    SideEffect {
-        val window = view.context.findActivity()?.window ?: return@SideEffect
-        WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !statusBarOverDark
-    }
+    SideEffect { onStatusBarDark(statusBarOverDark) }
 
     Box(
         Modifier
@@ -349,6 +329,8 @@ fun HomeScreen(
                     creditOwed = creditOwed,
                     moneyIn = monthFlow.income,
                     moneyOut = monthFlow.expense,
+                    savedNet = monthFlow.savedNet,
+                    showSaved = monthFlow.hasSavingsActivity,
                     cashTotal = cashTotal,
                     hidden = hideBalance,
                     onToggleHidden = toggleHidden,
@@ -632,6 +614,8 @@ private fun TopBlock(
     creditOwed: Long = 0L,
     moneyIn: Long,
     moneyOut: Long,
+    savedNet: Long,
+    showSaved: Boolean,
     cashTotal: Long,
     hidden: Boolean,
     onToggleHidden: () -> Unit,
@@ -714,6 +698,21 @@ private fun TopBlock(
                 Text(
                     t,
                     color = if (net >= 0) Green else Red,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (showSaved) {
+            Spacer(Modifier.height(2.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Ditabung/diinvestasikan", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (hidden) HIDDEN_MONEY else (if (savedNet >= 0) "" else "−") + rupiah(abs(savedNet)),
+                    color = Color.White,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,

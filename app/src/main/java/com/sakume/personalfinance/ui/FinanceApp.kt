@@ -14,6 +14,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +25,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import com.sakume.personalfinance.data.ACCOUNT_TYPES
 import com.sakume.personalfinance.data.BackupCodec
 import com.sakume.personalfinance.data.BackupManager
@@ -110,6 +113,15 @@ private fun FinanceAppContent(
     }
     var tab by remember { mutableStateOf("Home") }
     var subScreen by remember { mutableStateOf<String?>(null) }
+    var homeBarDark by remember { mutableStateOf(true) }
+    val statusBarView = LocalView.current
+    val barOverDark = tab == "Home" && subScreen == null && homeBarDark
+    SideEffect {
+        val window = statusBarView.context.findHostActivity()?.window
+        if (window != null) {
+            WindowCompat.getInsetsController(window, statusBarView).isAppearanceLightStatusBars = !barOverDark
+        }
+    }
     var historyAccountId by remember { mutableStateOf<String?>(null) }
     var historyFilter by remember { mutableStateOf<HistoryFilter?>(null) }
     
@@ -398,6 +410,7 @@ private fun FinanceAppContent(
                         )
                     } else when (tab) {
                         "Home" -> HomeScreen(
+                            onStatusBarDark = { homeBarDark = it },
                             accounts = accounts,
                             tx = transactions,
                             bills = bills,
@@ -1293,4 +1306,13 @@ private fun FinanceAppContent(
             }
         }
     }
+}
+
+private fun android.content.Context.findHostActivity(): android.app.Activity? {
+    var c: android.content.Context? = this
+    while (c is android.content.ContextWrapper) {
+        if (c is android.app.Activity) return c
+        c = c.baseContext
+    }
+    return null
 }
