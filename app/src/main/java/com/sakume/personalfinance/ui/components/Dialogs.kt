@@ -42,12 +42,19 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.MutableLongState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
@@ -389,6 +396,25 @@ private fun CategoryChip(
     }
 }
 
+private val StringListSaver = listSaver<SnapshotStateList<String>, String>(
+    save = { it.toList() },
+    restore = { it.toMutableStateList() }
+)
+
+@Composable
+private fun rememberSavedInt(vararg inputs: Any?, init: () -> Int): MutableIntState =
+    rememberSaveable(
+        *inputs,
+        saver = Saver<MutableIntState, Int>(save = { it.intValue }, restore = { mutableIntStateOf(it) })
+    ) { mutableIntStateOf(init()) }
+
+@Composable
+private fun rememberSavedLong(vararg inputs: Any?, init: () -> Long): MutableLongState =
+    rememberSaveable(
+        *inputs,
+        saver = Saver<MutableLongState, Long>(save = { it.longValue }, restore = { mutableLongStateOf(it) })
+    ) { mutableLongStateOf(init()) }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FormDialog(
@@ -427,20 +453,19 @@ fun FormDialog(
     onDismiss: () -> Unit,
     onSave: (List<String>) -> Unit
 ) {
-    var pickedCategoryId by remember(title) { mutableStateOf(initialCategoryId) }
-    val values = remember(title) {
+    var pickedCategoryId by rememberSaveable(title) { mutableStateOf(initialCategoryId) }
+    val values = rememberSaveable(title, saver = StringListSaver) {
         mutableStateListOf<String>().apply {
             fields.indices.forEach { i -> add(initialValues.getOrElse(i) { "" }) }
         }
     }
-    var selectedOpt by remember(title) { mutableIntStateOf(initialOptionIndex.coerceIn(0, maxOf(options.lastIndex, 0))) }
-    var selectedExtra by remember(title) { mutableIntStateOf(initialExtraIndex.coerceIn(0, maxOf(extraOptions.lastIndex, 0))) }
-    var selectedTertiary by remember(title) {
-        val def = if (tertiaryOptions.isEmpty()) 0 else initialTertiaryIndex.coerceIn(0, tertiaryOptions.lastIndex)
-        mutableIntStateOf(def)
+    var selectedOpt by rememberSavedInt(title) { initialOptionIndex.coerceIn(0, maxOf(options.lastIndex, 0)) }
+    var selectedExtra by rememberSavedInt(title) { initialExtraIndex.coerceIn(0, maxOf(extraOptions.lastIndex, 0)) }
+    var selectedTertiary by rememberSavedInt(title) {
+        if (tertiaryOptions.isEmpty()) 0 else initialTertiaryIndex.coerceIn(0, tertiaryOptions.lastIndex)
     }
     var expandedSuggestion by remember { mutableStateOf(-1) }
-    var dueDateMillis by remember(title) {
+    var dueDateMillis by rememberSaveable(title) {
         val cal = Calendar.getInstance().apply {
             add(Calendar.MONTH, 1)
             set(Calendar.DAY_OF_MONTH, 1)
@@ -453,7 +478,7 @@ fun FormDialog(
     }
     val context = LocalContext.current
     val initialTxDate = initialTransactionDateMillis ?: System.currentTimeMillis()
-    var transactionDateMillis by remember(title) { mutableLongStateOf(initialTxDate) }
+    var transactionDateMillis by rememberSavedLong(title) { initialTxDate }
     val hasCustomInitialTransactionDate = remember(title) {
         initialTransactionDateMillis?.let { initial ->
             val initialCalendar = Calendar.getInstance().apply { timeInMillis = initial }
@@ -464,21 +489,21 @@ fun FormDialog(
                 initialCalendar.get(Calendar.MINUTE) != 0
         } ?: false
     }
-    var showTransactionDateOptions by remember(title) {
+    var showTransactionDateOptions by rememberSaveable(title) {
         mutableStateOf(hasCustomInitialTransactionDate)
     }
     var showTransactionDatePicker by remember { mutableStateOf(false) }
-    var includeTransactionTime by remember(title) {
+    var includeTransactionTime by rememberSaveable(title) {
         mutableStateOf(initialTransactionDateMillis?.let {
             val c = Calendar.getInstance().apply { timeInMillis = it }
             c.get(Calendar.HOUR_OF_DAY) != 0 || c.get(Calendar.MINUTE) != 0
         } ?: false)
     }
-    var transactionHour by remember(title) {
-        mutableIntStateOf(Calendar.getInstance().apply { timeInMillis = initialTxDate }.get(Calendar.HOUR_OF_DAY))
+    var transactionHour by rememberSavedInt(title) {
+        Calendar.getInstance().apply { timeInMillis = initialTxDate }.get(Calendar.HOUR_OF_DAY)
     }
-    var transactionMinute by remember(title) {
-        mutableIntStateOf(Calendar.getInstance().apply { timeInMillis = initialTxDate }.get(Calendar.MINUTE))
+    var transactionMinute by rememberSavedInt(title) {
+        Calendar.getInstance().apply { timeInMillis = initialTxDate }.get(Calendar.MINUTE)
     }
     val pickerInitialDateMillis = remember(title) {
         val local = Calendar.getInstance().apply { timeInMillis = transactionDateMillis }
@@ -836,11 +861,11 @@ fun CashTransferDialog(
     val cashAccounts = accounts.filter(isCash)
     val otherAccounts = accounts.filterNot(isCash)
 
-    var isWithdraw by remember { mutableStateOf(initialWithdraw) }
-    var otherSelected by remember { mutableStateOf(otherAccounts.firstOrNull()?.id ?: "") }
-    var cashSelected by remember { mutableStateOf(cashAccounts.firstOrNull()?.id ?: "") }
-    var amountDigits by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
+    var isWithdraw by rememberSaveable { mutableStateOf(initialWithdraw) }
+    var otherSelected by rememberSaveable { mutableStateOf(otherAccounts.firstOrNull()?.id ?: "") }
+    var cashSelected by rememberSaveable { mutableStateOf(cashAccounts.firstOrNull()?.id ?: "") }
+    var amountDigits by rememberSaveable { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf("") }
 
     val otherAccount = otherAccounts.firstOrNull { it.id == otherSelected } ?: otherAccounts.firstOrNull()
     val cashAccount = cashAccounts.firstOrNull { it.id == cashSelected } ?: cashAccounts.firstOrNull()
@@ -1066,9 +1091,9 @@ fun WeeklyScheduleDialog(
     onConfirm: (account: AccountEntity, amount: Long, dayOfWeek: Int) -> Unit
 ) {
     val context = LocalContext.current
-    var amountDigits by remember { mutableStateOf("") }
-    var day by remember { mutableIntStateOf(2) }
-    var selected by remember { mutableStateOf(accounts.firstOrNull()?.id ?: "") }
+    var amountDigits by rememberSaveable { mutableStateOf("") }
+    var day by rememberSavedInt { 2 }
+    var selected by rememberSaveable { mutableStateOf(accounts.firstOrNull()?.id ?: "") }
 
     AppBottomSheet(onDismiss) {
         Text(title, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Ink)
@@ -1123,9 +1148,9 @@ fun InvestmentTransferDialog(
     onConfirm: (account: AccountEntity, amount: Long, adminFee: Long) -> Unit
 ) {
     val context = LocalContext.current
-    var amountDigits by remember { mutableStateOf("") }
-    var feeDigits by remember { mutableStateOf("") }
-    var selected by remember { mutableStateOf(accounts.firstOrNull()?.id ?: "") }
+    var amountDigits by rememberSaveable { mutableStateOf("") }
+    var feeDigits by rememberSaveable { mutableStateOf("") }
+    var selected by rememberSaveable { mutableStateOf(accounts.firstOrNull()?.id ?: "") }
 
     AppBottomSheet(onDismiss) {
         Text(title, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Ink)
@@ -1182,7 +1207,7 @@ fun AccountPickerDialog(
     onDismiss: () -> Unit,
     onSelect: (AccountEntity) -> Unit
 ) {
-    var selected by remember { mutableStateOf(accounts.firstOrNull()?.id ?: "") }
+    var selected by rememberSaveable { mutableStateOf(accounts.firstOrNull()?.id ?: "") }
     AppBottomSheet(onDismiss) {
         Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink)
         Spacer(Modifier.height(10.dp))
@@ -1229,8 +1254,8 @@ fun DebtPaymentDialog(
 ) {
     val remaining = (total - paid).coerceAtLeast(0L)
     // Terisi sisa tagihan sejak awal -> field mulai dalam mode manual (angka sebenarnya, tanpa nol otomatis).
-    var amountDigits by remember { mutableStateOf(if (remaining > 0L) remaining.toString() else "") }
-    var selected by remember { mutableStateOf(accounts.firstOrNull()?.id ?: "") }
+    var amountDigits by rememberSaveable { mutableStateOf(if (remaining > 0L) remaining.toString() else "") }
+    var selected by rememberSaveable { mutableStateOf(accounts.firstOrNull()?.id ?: "") }
 
     val amount = amountDigits.toLongOrNull() ?: 0L
     val valid = amount in 1L..remaining && accounts.isNotEmpty()

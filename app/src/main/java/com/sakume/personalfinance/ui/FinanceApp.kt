@@ -21,7 +21,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -46,6 +51,7 @@ import com.sakume.personalfinance.ui.components.MessageDialog
 import com.sakume.personalfinance.ui.isCashAccount
 import com.sakume.personalfinance.ui.screens.AnalyticsScreen
 import com.sakume.personalfinance.ui.screens.HistoryFilter
+import com.sakume.personalfinance.ui.screens.HistoryFilterSaver
 import com.sakume.personalfinance.ui.screens.ManageAccountsScreen
 import com.sakume.personalfinance.ui.screens.BackupScreen
 import com.sakume.personalfinance.ui.screens.TransactionHistoryScreen
@@ -58,38 +64,28 @@ import com.sakume.personalfinance.ui.theme.Paper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Calendar
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sakume.personalfinance.data.CategoryEntity
 import com.sakume.personalfinance.ui.screens.CategoriesScreen
 import com.sakume.personalfinance.data.CategoryIds
-import com.sakume.personalfinance.ui.theme.Ink
-import com.sakume.personalfinance.ui.theme.Muted
+
+private val BackStackSaver = listSaver<SnapshotStateList<String>, String>(
+    save = { it.toList() },
+    restore = { it.toMutableStateList() }
+)
+
+private const val TAB_STATE_PREFIX = "tab:"
 
 @Composable
 fun FinanceApp(
     vm: FinanceViewModel,
     requestedTab: String? = null,
+    onStatusBarOverDark: (Boolean) -> Unit = {},
     onTabHandled: () -> Unit = {}
 ) {
     val categories by vm.categories.collectAsState()
     val categoriesById = remember(categories) { categories.associateBy { it.id } }
     androidx.compose.runtime.CompositionLocalProvider(LocalCategories provides categoriesById) {
-        FinanceAppContent(vm, categories, requestedTab, onTabHandled)
+        FinanceAppContent(vm, categories, requestedTab, onStatusBarOverDark, onTabHandled)
     }
 }
 
@@ -98,6 +94,7 @@ private fun FinanceAppContent(
     vm: FinanceViewModel,
     categories: List<CategoryEntity>,
     requestedTab: String?,
+    onStatusBarOverDark: (Boolean) -> Unit,
     onTabHandled: () -> Unit
 ) {
     val accounts by vm.accounts.collectAsState()
@@ -111,32 +108,54 @@ private fun FinanceAppContent(
     val lockedTxIds = remember(bills, debts) {
         (bills.mapNotNull { it.paymentTransactionId } + debts.mapNotNull { it.paymentTransactionId }).toSet()
     }
-    var tab by remember { mutableStateOf("Home") }
-    var subScreen by remember { mutableStateOf<String?>(null) }
+    var tab by rememberSaveable { mutableStateOf("Home") }
+    val backStack = rememberSaveable(saver = BackStackSaver) { mutableStateListOf<String>() }
+    val subScreen: String? = backStack.lastOrNull()
+    val screenStates = rememberSaveableStateHolder()
+
+    fun navigateTo(route: String) {
+        if (backStack.lastOrNull() != route) backStack.add(route)
+    }
+
+    fun navigateBack() {
+        if (backStack.isNotEmpty()) screenStates.removeState(backStack.removeAt(backStack.lastIndex))
+    }
+
+    fun resetNavigation() {
+        backStack.forEach { screenStates.removeState(it) }
+        backStack.clear()
+    }
+
     var homeBarDark by remember { mutableStateOf(true) }
     val statusBarView = LocalView.current
     val barOverDark = tab == "Home" && subScreen == null && homeBarDark
+
+    LaunchedEffect(barOverDark) {
+        onStatusBarOverDark(barOverDark)
+    }
+
     SideEffect {
         val window = statusBarView.context.findHostActivity()?.window
         if (window != null) {
             WindowCompat.getInsetsController(window, statusBarView).isAppearanceLightStatusBars = !barOverDark
         }
     }
-    var historyAccountId by remember { mutableStateOf<String?>(null) }
-    var historyFilter by remember { mutableStateOf<HistoryFilter?>(null) }
-    
+
+    var historyAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    var historyFilter by rememberSaveable(stateSaver = HistoryFilterSaver) { mutableStateOf<HistoryFilter?>(null) }
+
     var analyticsPeriodIndex by rememberSaveable { mutableStateOf(0) }
     val analyticsListState = rememberLazyListState()
-    var billsProviderFilter by remember { mutableStateOf("Semua") }
-    var debtFilter by remember { mutableStateOf("Semua") }
+    var billsProviderFilter by rememberSaveable { mutableStateOf("Semua") }
+    var debtFilter by rememberSaveable { mutableStateOf("Semua") }
     var investSegment by rememberSaveable { mutableStateOf<Int?>(null) }
-    var dialog by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf("") }
-    var importResult by remember { mutableStateOf("") }
+    var dialog by rememberSaveable { mutableStateOf("") }
+    var error by rememberSaveable { mutableStateOf("") }
+    var importResult by rememberSaveable { mutableStateOf("") }
     var backupRefresh by remember { mutableStateOf(0) }
     var pendingRestoreText by remember { mutableStateOf<String?>(null) }
-    var pwError by remember { mutableStateOf<String?>(null) }
-    var shareAfterPassword by remember { mutableStateOf(false) }
+    var pwError by rememberSaveable { mutableStateOf<String?>(null) }
+    var shareAfterPassword by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val investGoals = investments.filter { !it.archived && it.isGoal }
@@ -148,13 +167,12 @@ private fun FinanceAppContent(
         if (t != null) {
             if (t in setOf("Home", "Analisis", "Bills", "Invest", "Debts", "More")) {
                 if (t == "Debts" || t == "More") {
-                    
                     investSegment = 2
                     tab = "Invest"
                 } else {
                     tab = t
                 }
-                subScreen = null
+                resetNavigation()
                 if (t == "Bills") billsProviderFilter = "Semua"
             }
             onTabHandled()
@@ -168,12 +186,12 @@ private fun FinanceAppContent(
         }
     }
 
-    BackHandler(enabled = subScreen != null || tab != "Home") {
-        when {
-            subScreen == "categories" -> subScreen = "settings"
-            subScreen != null -> subScreen = null
-            tab != "Home" -> tab = "Home"
-        }
+    LaunchedEffect(dialog) {
+        if (dialog == "enterbackuppw" && pendingRestoreText == null) dialog = ""
+    }
+
+    BackHandler(enabled = backStack.isNotEmpty() || tab != "Home") {
+        if (backStack.isNotEmpty()) navigateBack() else tab = "Home"
     }
 
     fun shareBackup() {
@@ -203,7 +221,7 @@ private fun FinanceAppContent(
 
     val notifPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) {  }
+    ) { }
 
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33) {
@@ -290,7 +308,7 @@ private fun FinanceAppContent(
                     onQuickAction = { key -> dialog = key },
                     onSelect = { label ->
                         tab = label
-                        subScreen = null
+                        resetNavigation()
                         if (label == "Bills") billsProviderFilter = "Semua"
                     }
                 )
@@ -301,249 +319,250 @@ private fun FinanceAppContent(
                         .fillMaxSize()
                         .padding(padding)
                 ) {
-                    if (subScreen == "settings") {
-                        SettingsScreen(
-                            salaries = salaries,
-                            accounts = accounts,
-                            onBack = { subScreen = null },
-                            onOpenBackup = { subScreen = "backup" },
-                            onOpenCategories = { subScreen = "categories" },
-                            onAddSalary = { dialog = "salary" },
-                            onEditSalary = { s -> dialog = "editsalary:${s.id}" },
-                            onToggleSalary = { s, on -> vm.setSalaryEnabled(s.id, on) },
-                            onDeleteSalary = { s -> dialog = "deletesalary:${s.id}" }
-                        )
-                    } else if (subScreen == "categories") {
-                        val usage = remember(transactions) { transactions.groupingBy { it.categoryId }.eachCount() }
-                        CategoriesScreen(
-                            categories = categories,
-                            usage = usage,
-                            onBack = { subScreen = "settings" },
-                            onAdd = { n, k, i, c -> vm.addCategory(n, k, i, c) { error = it } },
-                            onUpdate = { id, n, i, c -> vm.updateCategory(id, n, i, c) { error = it } },
-                            onDelete = { id -> vm.deleteCategory(id) { error = it } }
-                        )
-                    } else if (subScreen == "txHistory") {
-                        TransactionHistoryScreen(
-                            accounts = accounts,
-                            tx = transactions,
-                            onBack = { subScreen = null; historyAccountId = null; historyFilter = null },
-                            accountFilter = historyAccountId,
-                            initialFilter = historyFilter,
-                            onDeleteMany = { ids ->
-                                dialog = "deletetxmany:${ids.joinToString(",")}"
-                            },
-                            lockedTxIds = lockedTxIds,
-                            onEditTransaction = { tx -> dialog = "edittransaction:${tx.id}" },
-                            onDeleteTransaction = { tx -> dialog = "deletetx:${tx.id}" }
-                        )
-                    } else if (subScreen == "backup") {
-                        BackupScreen(
-                            refreshKey = backupRefresh,
-                            onBack = { subScreen = null; historyAccountId = null },
-                            onExport = {
-                                if (BackupManager.hasPassword(context)) {
-                                    shareBackup()
-                                } else {
-                                    shareAfterPassword = true
+                    screenStates.SaveableStateProvider(subScreen ?: (TAB_STATE_PREFIX + tab)) {
+                        if (subScreen == "settings") {
+                            SettingsScreen(
+                                salaries = salaries,
+                                accounts = accounts,
+                                onBack = { navigateBack() },
+                                onOpenBackup = { navigateTo("backup") },
+                                onOpenCategories = { navigateTo("categories") },
+                                onAddSalary = { dialog = "salary" },
+                                onEditSalary = { s -> dialog = "editsalary:${s.id}" },
+                                onToggleSalary = { s, on -> vm.setSalaryEnabled(s.id, on) },
+                                onDeleteSalary = { s -> dialog = "deletesalary:${s.id}" }
+                            )
+                        } else if (subScreen == "categories") {
+                            val usage = remember(transactions) { transactions.groupingBy { it.categoryId }.eachCount() }
+                            CategoriesScreen(
+                                categories = categories,
+                                usage = usage,
+                                onBack = { navigateBack() },
+                                onAdd = { n, k, i, c -> vm.addCategory(n, k, i, c) { error = it } },
+                                onUpdate = { id, n, i, c -> vm.updateCategory(id, n, i, c) { error = it } },
+                                onDelete = { id -> vm.deleteCategory(id) { error = it } }
+                            )
+                        } else if (subScreen == "txHistory") {
+                            TransactionHistoryScreen(
+                                accounts = accounts,
+                                tx = transactions,
+                                onBack = { navigateBack() },
+                                accountFilter = historyAccountId,
+                                initialFilter = historyFilter,
+                                onDeleteMany = { ids ->
+                                    dialog = "deletetxmany:${ids.joinToString(",")}"
+                                },
+                                lockedTxIds = lockedTxIds,
+                                onEditTransaction = { tx -> dialog = "edittransaction:${tx.id}" },
+                                onDeleteTransaction = { tx -> dialog = "deletetx:${tx.id}" }
+                            )
+                        } else if (subScreen == "backup") {
+                            BackupScreen(
+                                refreshKey = backupRefresh,
+                                onBack = { navigateBack() },
+                                onExport = {
+                                    if (BackupManager.hasPassword(context)) {
+                                        shareBackup()
+                                    } else {
+                                        shareAfterPassword = true
+                                        pwError = null
+                                        dialog = "setbackuppw"
+                                    }
+                                },
+                                onSetPassword = {
+                                    shareAfterPassword = false
                                     pwError = null
                                     dialog = "setbackuppw"
-                                }
-                            },
-                            onSetPassword = {
-                                shareAfterPassword = false
-                                pwError = null
-                                dialog = "setbackuppw"
-                            },
-                            onImport = { importLauncher.launch(arrayOf("application/json", "text/plain", "text/*", "*/*")) },
-                            onBackupNow = {
-                                vm.backupNow { r ->
-                                    backupRefresh++
-                                    importResult = when (r.status) {
-                                        BackupManager.Status.SAVED ->
-                                            if (r.folderError != null) "Backup tersimpan di app, tetapi folder gagal: ${r.folderError}"
-                                            else "Backup berhasil disimpan."
-                                        BackupManager.Status.SKIPPED -> r.message
-                                        BackupManager.Status.FAILED -> "Backup gagal: ${r.message}"
-                                    }
-                                }
-                            },
-                            onPickFolder = { folderLauncher.launch(null) },
-                            onClearFolder = {
-                                AppPrefs.setAutoBackupFolder(context, null)
-                                backupRefresh++
-                            },
-                            onRestore = { entry ->
-                                scope.launch {
-                                    try {
-                                        val text = BackupManager.readText(context, entry)
-                                        restoreFromText(text, BackupCodec.isLegacySakuMe(text))
-                                    } catch (e: Exception) {
-                                        importResult = "Gagal membaca backup: ${e.message}"
-                                    }
-                                }
-                            },
-                            onDeleteEntry = { entry ->
-                                scope.launch {
-                                    try {
-                                        BackupManager.delete(context, entry)
-                                    } catch (e: Exception) {
-                                        importResult = "Gagal menghapus: ${e.message}"
-                                    }
-                                    backupRefresh++
-                                }
-                            }
-                        )
-                    } else if (subScreen == "manageAccounts") {
-                        ManageAccountsScreen(
-                            accounts = accounts,
-                            tx = transactions,
-                            onAdd = { dialog = "account" },
-                            onTransfer = { dialog = "transfer" },
-                            onAddTx = { dialog = "transaction" },
-                            onAccountClick = { account -> historyAccountId = account.id; subScreen = "txHistory" },
-                            onCash = { dialog = "cash" },
-                            onRename = { a -> dialog = "renameaccount:${a.id}" },
-                            onDelete = { a -> dialog = "deleteaccount:${a.id}" },
-                            onReorder = { ids -> vm.reorderAccounts(ids) },
-                            onBack = { subScreen = null }
-                        )
-                    } else when (tab) {
-                        "Home" -> HomeScreen(
-                            onStatusBarDark = { homeBarDark = it },
-                            accounts = accounts,
-                            tx = transactions,
-                            bills = bills,
-                            investments = investments,
-                            debts = debts,
-                            onAction = { action ->
-                                when {
-                                    action == "history:income" || action == "history:expense" -> {
-                                        val income = action == "history:income"
-                                        historyAccountId = null
-                                        historyFilter = HistoryFilter(
-                                            type = if (income) "income" else "expense",
-                                            startMillis = startOfMonthMillis(),
-                                            title = if (income) "Dana masuk bulan ini" else "Dana keluar bulan ini"
-                                        )
-                                        subScreen = "txHistory"
-                                    }
-                                    action == "accounts" -> subScreen = "manageAccounts"
-                                    action.startsWith("accountHistory:") -> {
-                                        historyAccountId = action.removePrefix("accountHistory:")
-                                        subScreen = "txHistory"
-                                    }
-                                    action == "cashHistory" -> {
-                                        val cash = accounts.firstOrNull { isCashAccount(it) }
-                                        if (cash != null) {
-                                            historyAccountId = cash.id
-                                            subScreen = "txHistory"
-                                        } else {
-                                            subScreen = "manageAccounts"
+                                },
+                                onImport = { importLauncher.launch(arrayOf("application/json", "text/plain", "text/*", "*/*")) },
+                                onBackupNow = {
+                                    vm.backupNow { r ->
+                                        backupRefresh++
+                                        importResult = when (r.status) {
+                                            BackupManager.Status.SAVED ->
+                                                if (r.folderError != null) "Backup tersimpan di app, tetapi folder gagal: ${r.folderError}"
+                                                else "Backup berhasil disimpan."
+                                            BackupManager.Status.SKIPPED -> r.message
+                                            BackupManager.Status.FAILED -> "Backup gagal: ${r.message}"
                                         }
                                     }
-                                    action == "bills" -> {
-                                        billsProviderFilter = "Semua"
-                                        tab = "Bills"
+                                },
+                                onPickFolder = { folderLauncher.launch(null) },
+                                onClearFolder = {
+                                    AppPrefs.setAutoBackupFolder(context, null)
+                                    backupRefresh++
+                                },
+                                onRestore = { entry ->
+                                    scope.launch {
+                                        try {
+                                            val text = BackupManager.readText(context, entry)
+                                            restoreFromText(text, BackupCodec.isLegacySakuMe(text))
+                                        } catch (e: Exception) {
+                                            importResult = "Gagal membaca backup: ${e.message}"
+                                        }
                                     }
-                                    action.startsWith("bills:") -> {
-                                        billsProviderFilter = action.removePrefix("bills:")
-                                        tab = "Bills"
+                                },
+                                onDeleteEntry = { entry ->
+                                    scope.launch {
+                                        try {
+                                            BackupManager.delete(context, entry)
+                                        } catch (e: Exception) {
+                                            importResult = "Gagal menghapus: ${e.message}"
+                                        }
+                                        backupRefresh++
                                     }
-                                    action == "invest" -> {
-                                        investSegment = 1
-                                        tab = "Invest"
-                                    }
-                                    action == "invest:goals" -> {
-                                        investSegment = 0
-                                        tab = "Invest"
-                                    }
-                                    action == "more:piutang" -> {
-                                        debtFilter = "Piutang"
-                                        investSegment = 2
-                                        tab = "Invest"
-                                    }
-                                    action == "more:utang" -> {
-                                        debtFilter = "Utang"
-                                        investSegment = 2
-                                        tab = "Invest"
-                                    }
-                                    else -> dialog = action
                                 }
-                            },
-                            onOpenSettings = { subScreen = "settings" },
-                            onSeeAllTx = {
-                                
-                                historyAccountId = null
-                                historyFilter = null
-                                subScreen = "txHistory"
-                            }
-                        )
-                        "Analisis" -> AnalyticsScreen(
-                            accounts = accounts,
-                            tx = transactions,
-                            bills = bills,
-                            debts = debts,
-                            onManageAccounts = { subScreen = "manageAccounts" },
-                            onOpenHistory = { f ->
-                                historyAccountId = null
-                                historyFilter = f
-                                subScreen = "txHistory"
-                            },
-                            onOpenDebts = { filter ->
-                                debtFilter = filter
-                                subScreen = null
-                                investSegment = 2
-                                tab = "Invest"
-                            },
-                            periodIndex = analyticsPeriodIndex,
-                            onPeriodIndexChange = { analyticsPeriodIndex = it },
-                            listState = analyticsListState
-                        )
-                        "Bills" -> BillsScreen(
-                            bills = bills,
-                            accounts = accounts,
-                            initialProvider = billsProviderFilter,
-                            onPay = { b -> dialog = "paybill:${b.id}" },
-                            onPayMonth = { list -> dialog = "paymany:${list.joinToString(",") { it.id }}" },
-                            onDelete = { b -> dialog = "deletebill:${b.id}" },
-                            onDeleteMany = { ids, onResult ->
-                                vm.deleteBills(
-                                    ids,
-                                    error = { msg -> error = msg; onResult(false) },
-                                    onSuccess = { onResult(true) }
-                                )
-                            },
-                            onUnpay = { b -> dialog = "unpaybill:${b.id}" }
-                        )
-                        "Invest" -> InvestmentScreen(
-                            items = investments,
-                            accounts = accounts,
-                            schedules = schedules,
-                            holdings = holdings,
-                            segment = activeInvestSegment,
-                            onSegmentChange = { investSegment = it },
-                            onAdd = { dialog = "investment" },
-                            onAddGoal = { dialog = "goal" },
-                            onEditGoal = { a -> dialog = "editgoal:${a.id}" },
-                            onAddHolding = { a -> dialog = "addholding:${a.id}" },
-                            onDeleteHolding = { h -> dialog = "delholding:${h.id}" },
-                            onContribute = { a -> dialog = "contribute:${a.id}" },
-                            onWithdraw = { a -> dialog = "withdraw:${a.id}" },
-                            onSchedule = { a -> dialog = "schedule:${a.id}" },
-                            onToggleSchedule = { s, on -> vm.setScheduleEnabled(s.id, on) },
-                            onDeleteSchedule = { s -> vm.deleteSchedule(s.id) },
-                            onEdit = { a -> dialog = "editinvest:${a.id}" },
-                            onDelete = { a -> dialog = "deleteinvest:${a.id}" },
-                            debts = debts,
-                            debtFilter = debtFilter,
-                            onDebtFilterChange = { debtFilter = it },
-                            onAddDebt = { dialog = "debt" },
-                            onPaidDebt = { d -> dialog = "paydebt:${d.id}" },
-                            onUnpaidDebt = { d -> vm.markDebtUnpaid(d) { error = it } },
-                            onEditDebt = { d -> dialog = "editdebt:${d.id}" },
-                            onDeleteDebt = { d -> dialog = "deletedebt:${d.id}" }
-                        )
+                            )
+                        } else if (subScreen == "manageAccounts") {
+                            ManageAccountsScreen(
+                                accounts = accounts,
+                                tx = transactions,
+                                onAdd = { dialog = "account" },
+                                onTransfer = { dialog = "transfer" },
+                                onAddTx = { dialog = "transaction" },
+                                onAccountClick = { account -> historyAccountId = account.id; navigateTo("txHistory") },
+                                onCash = { dialog = "cash" },
+                                onRename = { a -> dialog = "renameaccount:${a.id}" },
+                                onDelete = { a -> dialog = "deleteaccount:${a.id}" },
+                                onReorder = { ids -> vm.reorderAccounts(ids) },
+                                onBack = { navigateBack() }
+                            )
+                        } else when (tab) {
+                            "Home" -> HomeScreen(
+                                onStatusBarDark = { homeBarDark = it },
+                                accounts = accounts,
+                                tx = transactions,
+                                bills = bills,
+                                investments = investments,
+                                debts = debts,
+                                onAction = { action ->
+                                    when {
+                                        action == "history:income" || action == "history:expense" -> {
+                                            val income = action == "history:income"
+                                            historyAccountId = null
+                                            historyFilter = HistoryFilter(
+                                                type = if (income) "income" else "expense",
+                                                startMillis = startOfMonthMillis(),
+                                                title = if (income) "Dana masuk bulan ini" else "Dana keluar bulan ini"
+                                            )
+                                            navigateTo("txHistory")
+                                        }
+                                        action == "accounts" -> navigateTo("manageAccounts")
+                                        action.startsWith("accountHistory:") -> {
+                                            historyAccountId = action.removePrefix("accountHistory:")
+                                            navigateTo("txHistory")
+                                        }
+                                        action == "cashHistory" -> {
+                                            val cash = accounts.firstOrNull { isCashAccount(it) }
+                                            if (cash != null) {
+                                                historyAccountId = cash.id
+                                                navigateTo("txHistory")
+                                            } else {
+                                                navigateTo("manageAccounts")
+                                            }
+                                        }
+                                        action == "bills" -> {
+                                            billsProviderFilter = "Semua"
+                                            tab = "Bills"
+                                        }
+                                        action.startsWith("bills:") -> {
+                                            billsProviderFilter = action.removePrefix("bills:")
+                                            tab = "Bills"
+                                        }
+                                        action == "invest" -> {
+                                            investSegment = 1
+                                            tab = "Invest"
+                                        }
+                                        action == "invest:goals" -> {
+                                            investSegment = 0
+                                            tab = "Invest"
+                                        }
+                                        action == "more:piutang" -> {
+                                            debtFilter = "Piutang"
+                                            investSegment = 2
+                                            tab = "Invest"
+                                        }
+                                        action == "more:utang" -> {
+                                            debtFilter = "Utang"
+                                            investSegment = 2
+                                            tab = "Invest"
+                                        }
+                                        else -> dialog = action
+                                    }
+                                },
+                                onOpenSettings = { navigateTo("settings") },
+                                onSeeAllTx = {
+                                    historyAccountId = null
+                                    historyFilter = null
+                                    navigateTo("txHistory")
+                                }
+                            )
+                            "Analisis" -> AnalyticsScreen(
+                                accounts = accounts,
+                                tx = transactions,
+                                bills = bills,
+                                debts = debts,
+                                onManageAccounts = { navigateTo("manageAccounts") },
+                                onOpenHistory = { f ->
+                                    historyAccountId = null
+                                    historyFilter = f
+                                    navigateTo("txHistory")
+                                },
+                                onOpenDebts = { filter ->
+                                    debtFilter = filter
+                                    resetNavigation()
+                                    investSegment = 2
+                                    tab = "Invest"
+                                },
+                                periodIndex = analyticsPeriodIndex,
+                                onPeriodIndexChange = { analyticsPeriodIndex = it },
+                                listState = analyticsListState
+                            )
+                            "Bills" -> BillsScreen(
+                                bills = bills,
+                                accounts = accounts,
+                                initialProvider = billsProviderFilter,
+                                onPay = { b -> dialog = "paybill:${b.id}" },
+                                onPayMonth = { list -> dialog = "paymany:${list.joinToString(",") { it.id }}" },
+                                onDelete = { b -> dialog = "deletebill:${b.id}" },
+                                onDeleteMany = { ids, onResult ->
+                                    vm.deleteBills(
+                                        ids,
+                                        error = { msg -> error = msg; onResult(false) },
+                                        onSuccess = { onResult(true) }
+                                    )
+                                },
+                                onUnpay = { b -> dialog = "unpaybill:${b.id}" }
+                            )
+                            "Invest" -> InvestmentScreen(
+                                items = investments,
+                                accounts = accounts,
+                                schedules = schedules,
+                                holdings = holdings,
+                                segment = activeInvestSegment,
+                                onSegmentChange = { investSegment = it },
+                                onAdd = { dialog = "investment" },
+                                onAddGoal = { dialog = "goal" },
+                                onEditGoal = { a -> dialog = "editgoal:${a.id}" },
+                                onAddHolding = { a -> dialog = "addholding:${a.id}" },
+                                onDeleteHolding = { h -> dialog = "delholding:${h.id}" },
+                                onContribute = { a -> dialog = "contribute:${a.id}" },
+                                onWithdraw = { a -> dialog = "withdraw:${a.id}" },
+                                onSchedule = { a -> dialog = "schedule:${a.id}" },
+                                onToggleSchedule = { s, on -> vm.setScheduleEnabled(s.id, on) },
+                                onDeleteSchedule = { s -> vm.deleteSchedule(s.id) },
+                                onEdit = { a -> dialog = "editinvest:${a.id}" },
+                                onDelete = { a -> dialog = "deleteinvest:${a.id}" },
+                                debts = debts,
+                                debtFilter = debtFilter,
+                                onDebtFilterChange = { debtFilter = it },
+                                onAddDebt = { dialog = "debt" },
+                                onPaidDebt = { d -> dialog = "paydebt:${d.id}" },
+                                onUnpaidDebt = { d -> vm.markDebtUnpaid(d) { error = it } },
+                                onEditDebt = { d -> dialog = "editdebt:${d.id}" },
+                                onDeleteDebt = { d -> dialog = "deletedebt:${d.id}" }
+                            )
+                        }
                     }
                 }
             }
@@ -1075,7 +1094,7 @@ private fun FinanceAppContent(
                 },
                 cancel = { dialog = "" }
             )
-            
+
             dialog.startsWith("renameaccount:") -> {
                 val acc = accounts.firstOrNull { it.id == dialog.substringAfter(":") }
                 if (acc == null) dialog = ""
@@ -1086,10 +1105,10 @@ private fun FinanceAppContent(
                     initialValues = listOf(acc.name),
                     onDismiss = { dialog = "" }
                 ) { v ->
-                if (v[0].isBlank()) error = "Nama rekening wajib diisi"
-                else {
-                    vm.renameAccount(acc.id, v[0]) { error = it }
-                    dialog = ""
+                    if (v[0].isBlank()) error = "Nama rekening wajib diisi"
+                    else {
+                        vm.renameAccount(acc.id, v[0]) { error = it }
+                        dialog = ""
                     }
                 }
             }

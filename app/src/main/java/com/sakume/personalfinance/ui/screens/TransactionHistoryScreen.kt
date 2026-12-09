@@ -74,6 +74,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -136,6 +138,37 @@ data class HistoryFilter(
     val endMillis: Long? = null,
     val accountId: String? = null,
     val title: String? = null
+)
+
+val HistoryFilterSaver: Saver<HistoryFilter?, Any> = listSaver<HistoryFilter?, Any?>(
+    save = { f ->
+        if (f == null) {
+            emptyList()
+        } else {
+            listOf(
+                f.type,
+                f.categories?.toCollection(ArrayList<String>()),
+                f.startMillis,
+                f.endMillis,
+                f.accountId,
+                f.title
+            )
+        }
+    },
+    restore = { l ->
+        if (l.size < 6) {
+            null
+        } else {
+            HistoryFilter(
+                type = l[0] as String?,
+                categories = (l[1] as? List<*>)?.filterIsInstance<String>()?.toSet(),
+                startMillis = l[2] as Long?,
+                endMillis = l[3] as Long?,
+                accountId = l[4] as String?,
+                title = l[5] as String?
+            )
+        }
+    }
 )
 
 private fun HistoryFilter.matches(t: TransactionEntity): Boolean {
@@ -240,7 +273,7 @@ fun TransactionHistoryScreen(
     initialFilter: HistoryFilter? = null,
     lockedTxIds: Set<String> = emptySet()
 ) {
-    var activeFilter by remember(initialFilter) { mutableStateOf(initialFilter) }
+    var activeFilter by rememberSaveable(initialFilter, stateSaver = HistoryFilterSaver) { mutableStateOf(initialFilter) }
     var period by rememberSaveable { mutableStateOf(HistoryPeriod.ALL) }
     var typeFilter by rememberSaveable { mutableStateOf(HistoryType.ALL) }
     var dayMillis by rememberSaveable { mutableStateOf<Long?>(null) }
