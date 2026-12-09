@@ -54,6 +54,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sakume.personalfinance.data.AccountEntity
+import com.sakume.personalfinance.data.FlowSummary
+import com.sakume.personalfinance.data.classifyFlow
+import com.sakume.personalfinance.data.countsAsExpense
+import com.sakume.personalfinance.data.countsAsIncome
+import com.sakume.personalfinance.data.summarizeFlow
 import com.sakume.personalfinance.data.BillEntity
 import com.sakume.personalfinance.data.DebtEntity
 import com.sakume.personalfinance.data.TransactionEntity
@@ -232,13 +237,11 @@ fun AnalyticsScreen(
         tx.filter { it.dateMillis >= prev.start && it.dateMillis < prev.end }
     }
 
-    fun isExpense(t: TransactionEntity) = t.type.equals("expense", true)
-    fun isIncome(t: TransactionEntity) = t.type.equals("income", true)
-
-    val expenses = remember(inPeriod) { inPeriod.filter(::isExpense) }
-    val incomes = remember(inPeriod) { inPeriod.filter(::isIncome) }
-    val prevExpenses = remember(inPrev) { inPrev.filter(::isExpense) }
-    val prevIncomes = remember(inPrev) { inPrev.filter(::isIncome) }
+    val expenses = remember(inPeriod) { inPeriod.filter { classifyFlow(it).countsAsExpense } }
+    val incomes = remember(inPeriod) { inPeriod.filter { classifyFlow(it).countsAsIncome } }
+    val prevExpenses = remember(inPrev) { inPrev.filter { classifyFlow(it).countsAsExpense } }
+    val prevIncomes = remember(inPrev) { inPrev.filter { classifyFlow(it).countsAsIncome } }
+    val flow = remember(inPeriod) { inPeriod.summarizeFlow() }
 
     val totalOut = expenses.sumOf { it.amount }
     val totalIn = incomes.sumOf { it.amount }
@@ -247,7 +250,7 @@ fun AnalyticsScreen(
     val prevIn = prevIncomes.sumOf { it.amount }
     val days = daysInRange(period.start, period.end)
     val dailyAvg = if (days > 0) totalOut / days else 0L
-    val savingsRate = if (totalIn > 0) ((net.toDouble() / totalIn.toDouble()) * 100.0) else null
+    val savingsRate = flow.savingsRate
 
     val outByCategory = remember(expenses) {
         expenses.groupBy { it.categoryId }
@@ -292,7 +295,7 @@ fun AnalyticsScreen(
         ((totalIn - prevIn).toDouble() / prevIn.toDouble() * 100.0)
     } else if (totalIn > 0) 100.0 else 0.0
 
-    val insight = remember(totalOut, totalIn, outByCategory, dailyAvg, outChangePct, savingsRate) {
+    val insight = remember(totalOut, totalIn, outByCategory, dailyAvg, outChangePct, savingsRate, flow) {
         buildInsight(
             totalIn = totalIn,
             totalOut = totalOut,
@@ -300,7 +303,8 @@ fun AnalyticsScreen(
             topCategoryAmount = outByCategory.firstOrNull()?.value ?: 0L,
             dailyAvg = dailyAvg,
             outChangePct = outChangePct,
-            savingsRate = savingsRate
+            savingsRate = savingsRate,
+            flow = flow
         )
     }
 
@@ -378,6 +382,34 @@ fun AnalyticsScreen(
                     )
                 }
             )
+        }
+
+        if (flow.hasSavingsActivity) {
+            item {
+                SavingsCard(
+                    flow = flow,
+                    onOpenSaved = {
+                        onOpenHistory(
+                            HistoryFilter(
+                                type = "saved",
+                                startMillis = period.start,
+                                endMillis = period.end,
+                                title = "Ditabung/diinvestasikan · ${period.label}"
+                            )
+                        )
+                    },
+                    onOpenWithdrawn = {
+                        onOpenHistory(
+                            HistoryFilter(
+                                type = "withdrawn",
+                                startMillis = period.start,
+                                endMillis = period.end,
+                                title = "Dicairkan · ${period.label}"
+                            )
+                        )
+                    }
+                )
+            }
         }
 
         item {
@@ -505,7 +537,8 @@ private fun buildInsight(
     topCategoryAmount: Long,
     dailyAvg: Long,
     outChangePct: Double,
-    savingsRate: Double?
+    savingsRate: Double?,
+    flow: FlowSummary
 ): String {
     val parts = mutableListOf<String>()
     if (totalOut == 0L && totalIn == 0L) {
@@ -524,11 +557,13 @@ private fun buildInsight(
     if (savingsRate != null) {
         val rate = savingsRate.roundToInt()
         when {
+            savingsRate < 0 && flow.withdrawn > 0L -> parts.add("Pengeluaran melebihi pemasukan; selisihnya sebagian ditutup dari pencairan tabungan/investasi.")
             savingsRate < 0 -> parts.add("Periode ini defisit — cek kategori yang bisa dipangkas.")
             savingsRate >= 20 -> parts.add("Kamu menabung $rate% dari pemasukan, di atas target 20%.")
             else -> parts.add("Kamu menabung $rate% dari pemasukan; targetnya 20% atau lebih.")
         }
     }
+    if (flow.saved > 0L) parts.add("Ditabung/diinvestasikan ${rupiah(flow.saved)}.")
     return parts.joinToString(" ")
 }
 
@@ -972,6 +1007,72 @@ private fun TopExpensesCard(items: List<TransactionEntity>, onItemClick: (Transa
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SavingsCard(
+    flow: FlowSummary,
+    onOpenSaved: () -> Unit,
+    onOpenWithdrawn: () -> Unit
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(CardBg)
+            .padding(16.dp)
+    ) {
+        Text("Ditabung/diinvestasikan", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ink)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "Bukan pengeluaran: uang pindah dari rekening ke aset.",
+            color = Muted,
+            fontSize = 12.sp
+        )
+        Spacer(Modifier.height(8.dp))
+        SavingsRow(
+            label = "Ditabung/diinvestasikan",
+            value = rupiah(flow.saved),
+            onClick = if (flow.saved > 0L) onOpenSaved else null,
+            clickLabel = "Lihat semua setoran"
+        )
+        Box(Modifier.fillMaxWidth().height(1.dp).background(LineColor))
+        SavingsRow(
+            label = "Dicairkan",
+            value = rupiah(flow.withdrawn),
+            onClick = if (flow.withdrawn > 0L) onOpenWithdrawn else null,
+            clickLabel = "Lihat semua pencairan"
+        )
+        Box(Modifier.fillMaxWidth().height(1.dp).background(LineColor))
+        SavingsRow(
+            label = "Bersih ditabung",
+            value = (if (flow.savedNet < 0) "−" else "") + rupiah(abs(flow.savedNet)),
+            bold = true
+        )
+        flow.savedShareOfIncome?.let { share ->
+            Spacer(Modifier.height(6.dp))
+            Text("${share.roundToInt()}% dari pemasukan periode ini", color = Muted, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun SavingsRow(
+    label: String,
+    value: String,
+    onClick: (() -> Unit)? = null,
+    clickLabel: String = "",
+    bold: Boolean = false
+) {
+    val base = Modifier.fillMaxWidth()
+    Row(
+        (if (onClick != null) base.tappable(clickLabel) { onClick() } else base).padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = Ink, fontSize = 14.sp, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal)
+        Text(value, color = Ink, fontSize = 14.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold)
     }
 }
 

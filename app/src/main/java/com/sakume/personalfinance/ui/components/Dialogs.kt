@@ -767,12 +767,22 @@ fun FormDialog(
                 val result = values.toMutableList()
                 if (includeDueDate) result.add(dueDateMillis?.toString().orEmpty())
                 if (includeTransactionDate) {
+                    val timeSource = Calendar.getInstance().apply {
+                        timeInMillis = initialTransactionDateMillis ?: System.currentTimeMillis()
+                    }
                     val date = Calendar.getInstance().apply {
                         timeInMillis = transactionDateMillis
-                        set(Calendar.HOUR_OF_DAY, if (includeTransactionTime) transactionHour else 0)
-                        set(Calendar.MINUTE, if (includeTransactionTime) transactionMinute else 0)
-                        set(Calendar.SECOND, 0)
-                        set(Calendar.MILLISECOND, 0)
+                        if (includeTransactionTime) {
+                            set(Calendar.HOUR_OF_DAY, transactionHour)
+                            set(Calendar.MINUTE, transactionMinute)
+                            set(Calendar.SECOND, 0)
+                            set(Calendar.MILLISECOND, 0)
+                        } else {
+                            set(Calendar.HOUR_OF_DAY, timeSource.get(Calendar.HOUR_OF_DAY))
+                            set(Calendar.MINUTE, timeSource.get(Calendar.MINUTE))
+                            set(Calendar.SECOND, timeSource.get(Calendar.SECOND))
+                            set(Calendar.MILLISECOND, timeSource.get(Calendar.MILLISECOND))
+                        }
                     }.timeInMillis
                     result.add(date.toString())
                 }
@@ -812,6 +822,7 @@ fun FormDialog(
         }
     }
 }
+
 
 @Composable
 fun CashTransferDialog(

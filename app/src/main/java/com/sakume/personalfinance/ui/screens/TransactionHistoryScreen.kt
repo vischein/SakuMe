@@ -101,7 +101,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sakume.personalfinance.data.AccountEntity
+import com.sakume.personalfinance.data.FlowKind
 import com.sakume.personalfinance.data.TransactionEntity
+import com.sakume.personalfinance.data.classifyFlow
+import com.sakume.personalfinance.data.countsAsExpense
+import com.sakume.personalfinance.data.countsAsIncome
 import com.sakume.personalfinance.ui.buildDisplayTransactions
 import com.sakume.personalfinance.ui.components.ActionChip
 import com.sakume.personalfinance.ui.components.TransactionRow
@@ -135,11 +139,20 @@ data class HistoryFilter(
 )
 
 private fun HistoryFilter.matches(t: TransactionEntity): Boolean {
-    if (type != null || categories != null) {
+    if (type != null) {
+        val kind = classifyFlow(t)
+        val ok = when (type.lowercase()) {
+            "income" -> kind.countsAsIncome
+            "expense" -> kind.countsAsExpense
+            "saved" -> kind == FlowKind.SAVED
+            "withdrawn" -> kind == FlowKind.WITHDRAWN
+            else -> false
+        }
+        if (!ok) return false
+    } else if (categories != null) {
         val isIncome = t.type.equals("income", true)
         val isExpense = t.type.equals("expense", true)
         if (!isIncome && !isExpense) return false
-        if (type != null && !t.type.equals(type, true)) return false
     }
     if (categories != null && t.categoryId !in categories) return false
     if (startMillis != null && t.dateMillis < startMillis) return false
