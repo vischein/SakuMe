@@ -70,6 +70,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -300,6 +301,12 @@ fun HomeScreen(
         AppPrefs.setHideHomeBalance(context, hideBalance)
     }
 
+    val statusBarOverDark by remember(topInsetPx) {
+        derivedStateOf {
+            val first = listState.layoutInfo.visibleItemsInfo.firstOrNull()
+            showBar || (first != null && first.index == 0 && first.offset + first.size > topInsetPx)
+        }
+    }
     val view = LocalView.current
     DisposableEffect(view) {
         val window = view.context.findActivity()?.window
@@ -307,10 +314,12 @@ fun HomeScreen(
             onDispose { }
         } else {
             val controller = WindowCompat.getInsetsController(window, view)
-            val previous = controller.isAppearanceLightStatusBars
-            controller.isAppearanceLightStatusBars = false
-            onDispose { controller.isAppearanceLightStatusBars = previous }
+            onDispose { controller.isAppearanceLightStatusBars = true }
         }
+    }
+    SideEffect {
+        val window = view.context.findActivity()?.window ?: return@SideEffect
+        WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !statusBarOverDark
     }
 
     Box(

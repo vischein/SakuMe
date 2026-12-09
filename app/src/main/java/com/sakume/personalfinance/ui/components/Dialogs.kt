@@ -3,6 +3,13 @@ package com.sakume.personalfinance.ui.components
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.background
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -305,14 +312,81 @@ fun CategoryGrid(
     onSelect: (String) -> Unit
 ) {
     if (choices.isEmpty()) return
-    val selectedIndex = choices.indexOfFirst { it.id == selectedId }
-    SegmentedChips(
-        options = choices.map { it.name },
-        selectedIndex = selectedIndex,
-        leadingIcons = choices.map { categoryIconVector(it.icon) },
-        minSegmentWidth = 72.dp,
-        onSelect = { onSelect(choices[it].id) }
-    )
+    val density = LocalDensity.current
+    val scroll = rememberScrollState()
+    var selectedLeft by remember { mutableIntStateOf(-1) }
+    var selectedWidth by remember { mutableIntStateOf(0) }
+    val topRow = choices.filterIndexed { i, _ -> i % 2 == 0 }
+    val bottomRow = choices.filterIndexed { i, _ -> i % 2 == 1 }
+
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val viewportPx = with(density) { maxWidth.roundToPx() }
+        LaunchedEffect(selectedId, selectedLeft, selectedWidth, viewportPx) {
+            if (selectedLeft < 0) return@LaunchedEffect
+            val target = (selectedLeft + selectedWidth / 2 - viewportPx / 2).coerceAtLeast(0)
+            scroll.animateScrollTo(target)
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(CancelBg)
+                .horizontalScroll(scroll)
+                .padding(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf(topRow, bottomRow).forEach { rowChoices ->
+                if (rowChoices.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        rowChoices.forEach { c ->
+                            CategoryChip(
+                                category = c,
+                                selected = c.id == selectedId,
+                                onClick = { onSelect(c.id) },
+                                onSelectedPlaced = { left, width ->
+                                    selectedLeft = left
+                                    selectedWidth = width
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryChip(
+    category: CategoryEntity,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onSelectedPlaced: (Int, Int) -> Unit
+) {
+    val fg = if (selected) Ink else Muted
+    Row(
+        Modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) Color.White else Color.Transparent)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .onGloballyPositioned {
+                if (selected) onSelectedPlaced(it.positionInParent().x.toInt(), it.size.width)
+            }
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(categoryIconVector(category.icon), contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = category.name,
+            color = fg,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
