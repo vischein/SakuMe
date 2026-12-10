@@ -59,6 +59,8 @@ import com.sakume.personalfinance.data.classifyFlow
 import com.sakume.personalfinance.data.countsAsExpense
 import com.sakume.personalfinance.data.countsAsIncome
 import com.sakume.personalfinance.data.summarizeFlow
+import com.sakume.personalfinance.ui.FinanceViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sakume.personalfinance.data.BillEntity
 import com.sakume.personalfinance.data.DebtEntity
 import com.sakume.personalfinance.data.TransactionEntity
@@ -210,6 +212,34 @@ private fun dayRange(millis: Long): Pair<Long, Long> {
     val start = cal.timeInMillis
     cal.add(Calendar.DAY_OF_MONTH, 1)
     return start to cal.timeInMillis
+}
+
+@Composable
+fun AnalyticsRoute(
+    vm: FinanceViewModel,
+    accounts: List<AccountEntity>,
+    bills: List<BillEntity> = emptyList(),
+    debts: List<DebtEntity> = emptyList(),
+    onManageAccounts: () -> Unit = {},
+    onOpenHistory: (HistoryFilter) -> Unit = {},
+    onOpenDebts: (String) -> Unit = {},
+    periodIndex: Int? = null,
+    onPeriodIndexChange: (Int) -> Unit = {},
+    listState: LazyListState = rememberLazyListState()
+) {
+    val tx by vm.transactions.collectAsStateWithLifecycle()
+    AnalyticsScreen(
+        accounts = accounts,
+        tx = tx,
+        bills = bills,
+        debts = debts,
+        onManageAccounts = onManageAccounts,
+        onOpenHistory = onOpenHistory,
+        onOpenDebts = onOpenDebts,
+        periodIndex = periodIndex,
+        onPeriodIndexChange = onPeriodIndexChange,
+        listState = listState
+    )
 }
 
 @Composable

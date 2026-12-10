@@ -15,9 +15,10 @@ import androidx.compose.runtime.Composable
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -49,14 +50,14 @@ import com.sakume.personalfinance.ui.components.SakuMeBottomBar
 import com.sakume.personalfinance.ui.components.FormDialog
 import com.sakume.personalfinance.ui.components.MessageDialog
 import com.sakume.personalfinance.ui.isCashAccount
-import com.sakume.personalfinance.ui.screens.AnalyticsScreen
+import com.sakume.personalfinance.ui.screens.AnalyticsRoute
 import com.sakume.personalfinance.ui.screens.HistoryFilter
 import com.sakume.personalfinance.ui.screens.HistoryFilterSaver
 import com.sakume.personalfinance.ui.screens.ManageAccountsScreen
 import com.sakume.personalfinance.ui.screens.BackupScreen
 import com.sakume.personalfinance.ui.screens.TransactionHistoryScreen
 import com.sakume.personalfinance.ui.screens.BillsScreen
-import com.sakume.personalfinance.ui.screens.HomeScreen
+import com.sakume.personalfinance.ui.screens.HomeRoute
 import com.sakume.personalfinance.ui.screens.InvestmentScreen
 import com.sakume.personalfinance.ui.screens.SettingsScreen
 import com.sakume.personalfinance.ui.theme.SakuMeTheme
@@ -65,6 +66,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.sakume.personalfinance.data.CategoryEntity
+import com.sakume.personalfinance.data.TransactionEntity
 import com.sakume.personalfinance.ui.screens.CategoriesScreen
 import com.sakume.personalfinance.data.CategoryIds
 import androidx.compose.foundation.layout.Box
@@ -82,6 +84,11 @@ private val BackStackSaver = listSaver<SnapshotStateList<String>, String>(
 
 private const val TAB_STATE_PREFIX = "tab:"
 
+private sealed interface EditLookup {
+    data object Loading : EditLookup
+    data class Done(val tx: TransactionEntity?) : EditLookup
+}
+
 @Composable
 fun FinanceApp(
     vm: FinanceViewModel,
@@ -89,7 +96,7 @@ fun FinanceApp(
     onStatusBarOverDark: (Boolean) -> Unit = {},
     onTabHandled: () -> Unit = {}
 ) {
-    val categories by vm.categories.collectAsState()
+    val categories by vm.categories.collectAsStateWithLifecycle()
     val categoriesById = remember(categories) { categories.associateBy { it.id } }
     androidx.compose.runtime.CompositionLocalProvider(LocalCategories provides categoriesById) {
         FinanceAppContent(vm, categories, requestedTab, onStatusBarOverDark, onTabHandled)
@@ -104,14 +111,13 @@ private fun FinanceAppContent(
     onStatusBarOverDark: (Boolean) -> Unit,
     onTabHandled: () -> Unit
 ) {
-    val accounts by vm.accounts.collectAsState()
-    val transactions by vm.transactions.collectAsState()
-    val bills by vm.bills.collectAsState()
-    val investments by vm.investments.collectAsState()
-    val holdings by vm.holdings.collectAsState()
-    val debts by vm.debts.collectAsState()
-    val schedules by vm.schedules.collectAsState()
-    val salaries by vm.salaries.collectAsState()
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val bills by vm.bills.collectAsStateWithLifecycle()
+    val investments by vm.investments.collectAsStateWithLifecycle()
+    val holdings by vm.holdings.collectAsStateWithLifecycle()
+    val debts by vm.debts.collectAsStateWithLifecycle()
+    val schedules by vm.schedules.collectAsStateWithLifecycle()
+    val salaries by vm.salaries.collectAsStateWithLifecycle()
     val lockedTxIds = remember(bills, debts) {
         (bills.mapNotNull { it.paymentTransactionId } + debts.mapNotNull { it.paymentTransactionId }).toSet()
     }
@@ -333,7 +339,7 @@ private fun FinanceAppContent(
                                         onDeleteSalary = { s -> dialog = "deletesalary:${s.id}" }
                                     )
                                 } else if (subScreen == "categories") {
-                                    val usage = remember(transactions) { transactions.groupingBy { it.categoryId }.eachCount() }
+                                    val usage by vm.categoryUsage.collectAsStateWithLifecycle()
                                     CategoriesScreen(
                                         categories = categories,
                                         usage = usage,
@@ -343,9 +349,10 @@ private fun FinanceAppContent(
                                         onDelete = { id -> vm.deleteCategory(id) { error = it } }
                                     )
                                 } else if (subScreen == "txHistory") {
+                                    val historyTx by vm.transactions.collectAsStateWithLifecycle()
                                     TransactionHistoryScreen(
                                         accounts = accounts,
-                                        tx = transactions,
+                                        tx = historyTx,
                                         onBack = { navigateBack() },
                                         accountFilter = historyAccountId,
                                         initialFilter = historyFilter,
@@ -414,9 +421,10 @@ private fun FinanceAppContent(
                                         }
                                     )
                                 } else if (subScreen == "manageAccounts") {
+                                    val txCountByAccount by vm.transactionCountByAccount.collectAsStateWithLifecycle()
                                     ManageAccountsScreen(
                                         accounts = accounts,
-                                        tx = transactions,
+                                        txCountByAccount = txCountByAccount,
                                         onAdd = { dialog = "account" },
                                         onTransfer = { dialog = "transfer" },
                                         onAddTx = { dialog = "transaction" },
@@ -428,10 +436,10 @@ private fun FinanceAppContent(
                                         onBack = { navigateBack() }
                                     )
                                 } else when (tab) {
-                                    "Home" -> HomeScreen(
+                                    "Home" -> HomeRoute(
+                                        vm = vm,
                                         onStatusBarDark = { homeBarDark = it },
                                         accounts = accounts,
-                                        tx = transactions,
                                         bills = bills,
                                         investments = investments,
                                         debts = debts,
@@ -497,9 +505,9 @@ private fun FinanceAppContent(
                                             navigateTo("txHistory")
                                         }
                                     )
-                                    "Analisis" -> AnalyticsScreen(
+                                    "Analisis" -> AnalyticsRoute(
+                                        vm = vm,
                                         accounts = accounts,
-                                        tx = transactions,
                                         bills = bills,
                                         debts = debts,
                                         onManageAccounts = { navigateTo("manageAccounts") },
@@ -711,8 +719,14 @@ private fun FinanceAppContent(
             }
 
             dialog.startsWith("edittransaction:") -> {
-                val tx = transactions.firstOrNull { it.id == dialog.substringAfter(":") }
-                if (tx == null) {
+                val editId = dialog.substringAfter(":")
+                val editLookup by produceState<EditLookup>(EditLookup.Loading, editId) {
+                    value = EditLookup.Done(vm.transactionById(editId))
+                }
+                val tx = (editLookup as? EditLookup.Done)?.tx
+                if (editLookup is EditLookup.Loading) {
+                    Unit
+                } else if (tx == null) {
                     dialog = ""
                 } else {
                     val linked = tx.transferGroupId != null || tx.debtId != null ||

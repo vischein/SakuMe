@@ -70,6 +70,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -108,7 +109,10 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.sakume.personalfinance.data.AccountEntity
-import com.sakume.personalfinance.data.summarizeFlow
+import com.sakume.personalfinance.data.FlowSummary
+import com.sakume.personalfinance.ui.FinanceViewModel
+import com.sakume.personalfinance.ui.HOME_RECENT_TRANSACTIONS
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sakume.personalfinance.data.BillEntity
 import com.sakume.personalfinance.data.DebtEntity
 import com.sakume.personalfinance.data.InvestmentEntity
@@ -197,9 +201,45 @@ private data class BillGroup(
 private data class RecentTx(val tx: TransactionEntity, val accountLabel: String)
 
 @Composable
-fun HomeScreen(
+fun HomeRoute(
+    vm: FinanceViewModel,
     accounts: List<AccountEntity>,
-    tx: List<TransactionEntity>,
+    bills: List<BillEntity>,
+    investments: List<InvestmentEntity>,
+    debts: List<DebtEntity>,
+    onAction: (String) -> Unit,
+    onOpenSettings: () -> Unit = {},
+    onSeeAllTx: () -> Unit = {},
+    onStatusBarDark: (Boolean) -> Unit = {}
+) {
+    val today = rememberToday()
+    LaunchedEffect(today) { vm.refreshMonthStart() }
+    val monthFlow by vm.monthFlow.collectAsStateWithLifecycle()
+    val recentRows by vm.recentTransactionRows.collectAsStateWithLifecycle()
+    val displayCount by vm.displayTransactionCount.collectAsStateWithLifecycle()
+    HomeScreen(
+        accounts = accounts,
+        monthFlow = monthFlow,
+        recentRows = recentRows,
+        displayCount = displayCount,
+        today = today,
+        bills = bills,
+        investments = investments,
+        debts = debts,
+        onAction = onAction,
+        onOpenSettings = onOpenSettings,
+        onSeeAllTx = onSeeAllTx,
+        onStatusBarDark = onStatusBarDark
+    )
+}
+
+@Composable
+private fun HomeScreen(
+    accounts: List<AccountEntity>,
+    monthFlow: FlowSummary,
+    recentRows: List<TransactionEntity>,
+    displayCount: Int,
+    today: Long,
     bills: List<BillEntity>,
     investments: List<InvestmentEntity>,
     debts: List<DebtEntity>,
@@ -215,11 +255,9 @@ fun HomeScreen(
     val total = remember(accounts) { accounts.sumOf { it.balance } }
     val creditOwed = remember(accounts) { accounts.creditOwedTotal() }
     val cashTotal = remember(accounts) { accounts.filter { isCashAccount(it) }.sumOf { it.balance } }
-    val monthFlow = remember(tx) { tx.summarizeFlow(startMillis = startOfMonthMillis()) }
     val miniAccounts = remember(accounts) { accounts.filterNot { isCashAccount(it) } }
     val unpaidBills = remember(bills) { bills.filterNot { it.isPaid } }
     val unpaidTotal = remember(unpaidBills) { unpaidBills.sumOf { it.amount } }
-    val today = rememberToday()
     val dueSoon = remember(unpaidBills, today) { dueSoonBills(unpaidBills, today) }
     val billGroups = remember(unpaidBills, today) {
         unpaidBills.groupBy { it.provider }.toList().take(4).map { (provider, list) ->
@@ -260,9 +298,10 @@ fun HomeScreen(
     val utangTotal = remember(debts) {
         debts.filter { it.type == "utang" && !it.isPaid }.sumOf { it.remaining }
     }
-    val displayTx = remember(tx, accounts) { buildDisplayTransactions(tx, accounts) }
-    val recentTx = remember(displayTx, accounts) {
-        displayTx.take(5).map { RecentTx(it, transactionAccountLabel(it, accounts)) }
+    val recentTx = remember(recentRows, accounts) {
+        buildDisplayTransactions(recentRows, accounts)
+            .take(HOME_RECENT_TRANSACTIONS)
+            .map { RecentTx(it, transactionAccountLabel(it, accounts)) }
     }
 
     val accountsSection = rememberSectionState(AppPrefs.HOME_SECTION_ACCOUNTS)
@@ -276,8 +315,10 @@ fun HomeScreen(
         append("${unpaidBills.size} tagihan · ${money(unpaidTotal)}")
         if (dueSoon.isNotEmpty()) append(" · ${dueAttentionSummary(dueSoon, today)}")
     }
-    val transactionsSummary = if (displayTx.isEmpty()) "Belum ada transaksi"
-    else "${displayTx.size} transaksi · terakhir ${formatDate(displayTx.first().dateMillis)}"
+    val transactionsSummary = if (displayCount == 0) "Belum ada transaksi"
+    else recentTx.firstOrNull()
+        ?.let { "$displayCount transaksi · terakhir ${formatDate(it.tx.dateMillis)}" }
+        ?: "$displayCount transaksi"
     val othersSummary = "Tabungan ${money(goalsTotal)} · Investasi ${money(investTotal)}"
 
     val density = LocalDensity.current

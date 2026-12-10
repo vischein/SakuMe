@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+const val HOME_RECENT_TRANSACTIONS = 5
+
 /** Status pembukaan database (berat: Keystore, migrasi, SQLCipher), dikerjakan di luar main thread. */
 sealed interface DbState {
     data object Loading : DbState
@@ -61,6 +63,36 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
     val schedules = listFrom { it.schedules }
     val salaries = listFrom { it.salaries }
     val categories = listFrom { it.categories }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun <T> stateFrom(initial: T, source: (FinanceRepository) -> Flow<T>): StateFlow<T> =
+        repoFlow
+            .flatMapLatest { r -> if (r == null) flowOf(initial) else source(r) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initial)
+
+    private val monthStart = MutableStateFlow(startOfMonthMillis())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val monthFlow: StateFlow<FlowSummary> = monthStart
+        .flatMapLatest { start ->
+            repoFlow.flatMapLatest { r -> if (r == null) flowOf(FlowSummary()) else r.flowSummary(start) }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), FlowSummary())
+
+    val recentTransactionRows: StateFlow<List<TransactionEntity>> =
+        stateFrom(emptyList()) { it.recentTransactionRows(HOME_RECENT_TRANSACTIONS) }
+
+    val displayTransactionCount: StateFlow<Int> = stateFrom(0) { it.displayTransactionCount }
+
+    val categoryUsage: StateFlow<Map<String, Int>> = stateFrom(emptyMap()) { it.categoryUsage }
+
+    val transactionCountByAccount: StateFlow<Map<String, Int>> = stateFrom(emptyMap()) { it.transactionCountByAccount }
+
+    fun refreshMonthStart() {
+        monthStart.value = startOfMonthMillis()
+    }
+
+    suspend fun transactionById(id: String): TransactionEntity? = repo.transactionById(id)
 
     private var openJob: Job? = null
 

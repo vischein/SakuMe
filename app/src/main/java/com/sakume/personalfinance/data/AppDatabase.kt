@@ -85,6 +85,30 @@ interface FinanceDao {
     @Query("SELECT * FROM transactions ORDER BY dateMillis DESC")
     suspend fun allTransactions(): List<TransactionEntity>
 
+    @Query(
+        "SELECT " + FlowSql.KIND + " AS kind, COALESCE(SUM(amount), 0) AS total FROM transactions " +
+            "WHERE dateMillis >= :startMillis AND dateMillis < :endMillis GROUP BY kind"
+    )
+    fun flowTotals(startMillis: Long, endMillis: Long): Flow<List<FlowKindTotal>>
+
+    @Query("SELECT * FROM transactions ORDER BY dateMillis DESC LIMIT :limit")
+    fun latestTransactions(limit: Int): Flow<List<TransactionEntity>>
+
+    @Query("SELECT * FROM transactions WHERE transferGroupId IN (:groupIds)")
+    suspend fun transactionsInGroups(groupIds: List<String>): List<TransactionEntity>
+
+    @Query(
+        "SELECT (SELECT COUNT(*) FROM transactions WHERE transferGroupId IS NULL) + " +
+            "(SELECT COUNT(DISTINCT transferGroupId) FROM transactions WHERE transferGroupId IS NOT NULL)"
+    )
+    fun displayTransactionCount(): Flow<Int>
+
+    @Query("SELECT categoryId AS categoryId, COUNT(*) AS n FROM transactions GROUP BY categoryId")
+    fun categoryUsage(): Flow<List<CategoryUsageRow>>
+
+    @Query("SELECT accountId AS accountId, COUNT(*) AS n FROM transactions GROUP BY accountId")
+    fun transactionCountByAccount(): Flow<List<AccountCountRow>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putTransaction(item: TransactionEntity)
 

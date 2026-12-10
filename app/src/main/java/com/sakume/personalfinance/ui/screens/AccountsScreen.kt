@@ -88,7 +88,7 @@ import androidx.compose.foundation.layout.heightIn
 @Composable
 fun ManageAccountsScreen(
     accounts: List<AccountEntity>,
-    tx: List<TransactionEntity>,
+    txCountByAccount: Map<String, Int>,
     onAdd: () -> Unit,
     onTransfer: () -> Unit = {},
     onAddTx: () -> Unit,
@@ -248,7 +248,7 @@ fun ManageAccountsScreen(
                 contentPadding = PaddingValues(bottom = 24.dp + LocalBottomBarInset.current, top = 2.dp),
             ) {
                 itemsIndexed(localList, key = { _, a -> a.id }) { index, a ->
-                    val count = tx.count { it.accountId == a.id }
+                    val count = txCountByAccount[a.id] ?: 0
                     val isDragging = draggingId == a.id
                     AccountCard(
                         account = a,

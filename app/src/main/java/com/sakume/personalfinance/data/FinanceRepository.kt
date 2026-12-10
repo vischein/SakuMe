@@ -3,6 +3,7 @@ package com.sakume.personalfinance.data
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import java.util.Calendar
 import java.util.UUID
 
@@ -19,6 +20,30 @@ class FinanceRepository(private val db: AppDatabase) {
     val schedules: Flow<List<ScheduledInvestmentEntity>> = dao.schedules()
     val salaries: Flow<List<SalaryScheduleEntity>> = dao.salaries()
     val categories: Flow<List<CategoryEntity>> = dao.categories()
+
+    fun flowSummary(startMillis: Long, endMillis: Long = Long.MAX_VALUE): Flow<FlowSummary> =
+        dao.flowTotals(startMillis, endMillis).map { it.toFlowSummary() }
+
+    fun recentTransactionRows(displayLimit: Int): Flow<List<TransactionEntity>> =
+        dao.latestTransactions((displayLimit * 2).coerceAtLeast(2)).map { raw ->
+            val groupIds = raw.mapNotNull { it.transferGroupId }.distinct()
+            if (groupIds.isEmpty()) {
+                raw
+            } else {
+                val seen = raw.mapTo(HashSet()) { it.id }
+                raw + dao.transactionsInGroups(groupIds).filter { seen.add(it.id) }
+            }
+        }
+
+    val displayTransactionCount: Flow<Int> = dao.displayTransactionCount()
+
+    val categoryUsage: Flow<Map<String, Int>> =
+        dao.categoryUsage().map { rows -> rows.associate { it.categoryId to it.n } }
+
+    val transactionCountByAccount: Flow<Map<String, Int>> =
+        dao.transactionCountByAccount().map { rows -> rows.associate { it.accountId to it.n } }
+
+    suspend fun transactionById(id: String): TransactionEntity? = dao.transaction(id)
     private fun id() = UUID.randomUUID().toString()
 
     private fun rupiahText(v: Long): String =

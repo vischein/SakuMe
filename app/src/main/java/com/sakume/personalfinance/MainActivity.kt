@@ -9,7 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -63,7 +63,7 @@ class MainActivity : FragmentActivity() {
         AppLock.applyRecentsPrivacy(this)
         setContent {
             NormalizedDensity {
-                val dbState by vm.dbState.collectAsState()
+                val dbState by vm.dbState.collectAsStateWithLifecycle()
                 val appStates = rememberSaveableStateHolder()
                 val barOverDark = homeBarOverDark && !AppLock.isLocked && dbState == DbState.Ready
 
