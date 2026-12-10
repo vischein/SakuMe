@@ -349,10 +349,9 @@ private fun FinanceAppContent(
                                         onDelete = { id -> vm.deleteCategory(id) { error = it } }
                                     )
                                 } else if (subScreen == "txHistory") {
-                                    val historyTx by vm.transactions.collectAsStateWithLifecycle()
                                     TransactionHistoryScreen(
+                                        vm = vm,
                                         accounts = accounts,
-                                        tx = historyTx,
                                         onBack = { navigateBack() },
                                         accountFilter = historyAccountId,
                                         initialFilter = historyFilter,

@@ -108,7 +108,13 @@ import com.sakume.personalfinance.data.TransactionEntity
 import com.sakume.personalfinance.data.classifyFlow
 import com.sakume.personalfinance.data.countsAsExpense
 import com.sakume.personalfinance.data.countsAsIncome
-import com.sakume.personalfinance.ui.buildDisplayTransactions
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sakume.personalfinance.ui.FinanceViewModel
+import com.sakume.personalfinance.ui.HISTORY_PAGE_SIZE
+import com.sakume.personalfinance.ui.HistoryEntry
+import com.sakume.personalfinance.ui.HistoryRequest
+import com.sakume.personalfinance.ui.HistoryType
+import kotlinx.coroutines.flow.emptyFlow
 import com.sakume.personalfinance.ui.components.ActionChip
 import com.sakume.personalfinance.ui.components.TransactionRow
 import com.sakume.personalfinance.ui.dayHeaderLabel
@@ -128,7 +134,6 @@ import com.sakume.personalfinance.ui.theme.Muted
 import com.sakume.personalfinance.ui.theme.Paper
 import com.sakume.personalfinance.ui.theme.Red
 import com.sakume.personalfinance.ui.theme.RedSoft
-import com.sakume.personalfinance.ui.transactionAccountLabel
 import java.util.Calendar
 import com.sakume.personalfinance.ui.components.LocalBottomBarInset
 import com.sakume.personalfinance.ui.theme.SakuSp
@@ -175,7 +180,7 @@ val HistoryFilterSaver: Saver<HistoryFilter?, Any> = listSaver<HistoryFilter?, A
     }
 )
 
-private fun HistoryFilter.matches(t: TransactionEntity): Boolean {
+internal fun HistoryFilter.matches(t: TransactionEntity): Boolean {
     if (type != null) {
         val kind = classifyFlow(t)
         val ok = when (type.lowercase()) {
@@ -205,22 +210,6 @@ private enum class HistoryPeriod(val label: String) {
     DAY("Tanggal")
 }
 
-private enum class HistoryType(val label: String) {
-    ALL("Semua"),
-    IN("Masuk"),
-    OUT("Keluar"),
-    INTERNAL("Transfer")
-}
-
-private class HistoryEntry(
-    val t: TransactionEntity,
-    val accountLabel: String,
-    val internal: Boolean,
-    val search: String
-) {
-    val isIncome: Boolean get() = t.type.equals("income", true)
-}
-
 private class DayGroup(
     val dayStart: Long,
     val label: String,
@@ -229,10 +218,6 @@ private class DayGroup(
     val expense: Long,
     val hasFlow: Boolean
 ) {
-    val net: Long get() = income - expense
-}
-
-private class FlowTotals(val income: Long, val expense: Long) {
     val net: Long get() = income - expense
 }
 
@@ -267,8 +252,8 @@ private fun cardShape(index: Int, lastIndex: Int): RoundedCornerShape {
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun TransactionHistoryScreen(
+    vm: FinanceViewModel,
     accounts: List<AccountEntity>,
-    tx: List<TransactionEntity>,
     onBack: () -> Unit,
     onDeleteMany: (List<String>) -> Unit = {},
     onEditTransaction: (TransactionEntity) -> Unit = {},
@@ -293,57 +278,30 @@ fun TransactionHistoryScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val listState = rememberLazyListState()
 
-    val visibleTransactions = remember(tx, accounts, accountFilter, activeFilter) {
-        val f = activeFilter
-        val accountId = f?.accountId ?: accountFilter
-        val source = tx.filter { t ->
-            (accountId == null || t.accountId == accountId) && (f == null || f.matches(t))
-        }
-        buildDisplayTransactions(source, accounts)
-    }
-
     val categoriesById = LocalCategories.current
-    val entries = remember(visibleTransactions, accounts, categoriesById) {
-        visibleTransactions.map { t ->
-            val label = transactionAccountLabel(t, accounts)
-            HistoryEntry(
-                t = t,
-                accountLabel = label,
-                internal = t.transferGroupId != null || t.type.startsWith("transfer", true),
-                search = "${t.note} ${categoriesById[t.categoryId]?.name.orEmpty()} $label".lowercase()
-            )
+    val request = remember(activeFilter, accountFilter, period, dayMillis, typeFilter, query) {
+        val range: Pair<Long?, Long?> = when (period) {
+            HistoryPeriod.ALL -> null to null
+            HistoryPeriod.TODAY -> startOfDayMillis().let { it to nextDayMillis(it) }
+            HistoryPeriod.WEEK -> startOfWeekMillis() to null
+            HistoryPeriod.MONTH -> startOfMonthMillis() to null
+            HistoryPeriod.DAY -> dayMillis?.let { d -> startOfDayMillis(d).let { it to nextDayMillis(it) } } ?: (null to null)
         }
+        HistoryRequest(
+            base = activeFilter,
+            accountId = activeFilter?.accountId ?: accountFilter,
+            periodStart = range.first,
+            periodEnd = range.second,
+            type = typeFilter,
+            text = query.trim()
+        )
     }
-
-    val filtered = remember(entries, period, dayMillis, typeFilter, query) {
-        val range: LongRange? = when (period) {
-            HistoryPeriod.ALL -> null
-            HistoryPeriod.TODAY -> startOfDayMillis().let { it until nextDayMillis(it) }
-            HistoryPeriod.WEEK -> startOfWeekMillis()..Long.MAX_VALUE
-            HistoryPeriod.MONTH -> startOfMonthMillis()..Long.MAX_VALUE
-            HistoryPeriod.DAY -> dayMillis?.let { d -> startOfDayMillis(d).let { it until nextDayMillis(it) } }
-        }
-        val q = query.trim().lowercase()
-        entries.filter { e ->
-            (range == null || e.t.dateMillis in range) &&
-                when (typeFilter) {
-                    HistoryType.ALL -> true
-                    HistoryType.IN -> !e.internal && e.isIncome
-                    HistoryType.OUT -> !e.internal && !e.isIncome
-                    HistoryType.INTERNAL -> e.internal
-                } &&
-                (q.isEmpty() || e.search.contains(q))
-        }
+    var limit by rememberSaveable(activeFilter, accountFilter, period, dayMillis, typeFilter, query) {
+        mutableStateOf(HISTORY_PAGE_SIZE)
     }
-
-    val totals = remember(filtered) {
-        var inc = 0L
-        var out = 0L
-        filtered.forEach { e ->
-            if (!e.internal) if (e.isIncome) inc += e.t.amount else out += e.t.amount
-        }
-        FlowTotals(inc, out)
-    }
+    val contentFlow = remember(request, limit) { vm.history(request, limit) }
+    val content by contentFlow.collectAsStateWithLifecycle(vm.cachedHistory(request))
+    val filtered = content?.entries.orEmpty()
 
     val groups = remember(filtered) {
         val today = startOfDayMillis()
@@ -371,9 +329,12 @@ fun TransactionHistoryScreen(
         }
     }
 
-    val visibleIds = remember(filtered) { filtered.mapTo(HashSet()) { it.t.id } }
+    val idsFlow = remember(request, selectionMode) { if (selectionMode) vm.historyIds(request) else emptyFlow() }
+    val matching by idsFlow.collectAsStateWithLifecycle(null)
+    val allIds = matching?.takeIf { it.first == request }?.second
+    val visibleIds: Set<String> = remember(filtered, allIds) { allIds ?: filtered.mapTo(HashSet()) { it.t.id } }
     val selectedVisible = remember(selected, visibleIds) { selected.filterTo(HashSet()) { it in visibleIds } }
-    val allSelected = visibleIds.isNotEmpty() && selectedVisible.size == visibleIds.size
+    val allSelected = allIds != null && allIds.isNotEmpty() && selectedVisible.size == allIds.size
 
     fun exitSelection() {
         selectionMode = false
@@ -442,7 +403,7 @@ fun TransactionHistoryScreen(
         Column(Modifier.fillMaxSize()) {
             HistoryHeader(
                 title = title,
-                subtitle = if (selectionMode) "Ketuk tanggal untuk pilih semua di hari itu" else "${filtered.size} transaksi",
+                subtitle = if (selectionMode) "Ketuk tanggal untuk pilih semua di hari itu" else "${content?.count ?: 0} transaksi",
                 selectionMode = selectionMode,
                 selectedCount = selectedVisible.size,
                 allSelected = allSelected,
@@ -451,7 +412,7 @@ fun TransactionHistoryScreen(
                 onToggleSearch = { if (searchOpen) closeSearch() else searchOpen = true },
                 onEnterSelection = { selectionMode = true },
                 onExitSelection = ::exitSelection,
-                onToggleAll = { selected = if (allSelected) emptySet() else visibleIds.toSet() }
+                onToggleAll = { allIds?.let { selected = if (allSelected) emptySet() else it.toSet() } }
             )
 
             AnimatedVisibility(
@@ -474,8 +435,8 @@ fun TransactionHistoryScreen(
             ) {
                 item(key = "summary", contentType = "summary") {
                     SummaryCard(
-                        income = totals.income,
-                        expense = totals.expense,
+                        income = content?.income ?: 0L,
+                        expense = content?.expense ?: 0L,
                         modifier = Modifier.padding(bottom = 14.dp)
                     )
                 }
@@ -528,10 +489,10 @@ fun TransactionHistoryScreen(
                     }
                 }
 
-                if (groups.isEmpty()) {
+                if (content != null && groups.isEmpty()) {
                     item(key = "empty", contentType = "empty") {
                         HistoryEmptyState(
-                            noData = entries.isEmpty() && f == null,
+                            noData = content?.noData == true,
                             canReset = canReset,
                             onReset = ::resetFilters
                         )
@@ -586,6 +547,13 @@ fun TransactionHistoryScreen(
                                 )
                             }
                         }
+                    }
+                }
+
+                content?.takeIf { it.hasMore && it.request == request }?.let { page ->
+                    item(key = "more_${page.loadedRows}", contentType = "more") {
+                        LaunchedEffect(page.loadedRows) { limit = page.loadedRows + HISTORY_PAGE_SIZE }
+                        Spacer(Modifier.height(48.dp))
                     }
                 }
             }

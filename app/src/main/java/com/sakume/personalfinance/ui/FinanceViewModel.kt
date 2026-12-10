@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -93,6 +95,18 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun transactionById(id: String): TransactionEntity? = repo.transactionById(id)
+
+    private var lastHistory: HistoryContent? = null
+
+    fun cachedHistory(request: HistoryRequest): HistoryContent? = lastHistory?.takeIf { it.request == request }
+
+    fun history(request: HistoryRequest, limit: Int): Flow<HistoryContent> =
+        historyContent(repo, request, limit)
+            .flowOn(Dispatchers.Default)
+            .onEach { lastHistory = it }
+
+    fun historyIds(request: HistoryRequest): Flow<Pair<HistoryRequest, Set<String>>> =
+        historyMatchingIds(repo, request).flowOn(Dispatchers.Default)
 
     private var openJob: Job? = null
 

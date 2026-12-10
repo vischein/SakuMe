@@ -6,10 +6,12 @@ import androidx.room.Database
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.RawQuery
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteQuery
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.runBlocking
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
@@ -108,6 +110,21 @@ interface FinanceDao {
 
     @Query("SELECT accountId AS accountId, COUNT(*) AS n FROM transactions GROUP BY accountId")
     fun transactionCountByAccount(): Flow<List<AccountCountRow>>
+
+    @RawQuery(observedEntities = [TransactionEntity::class, AccountEntity::class, CategoryEntity::class])
+    fun historySummary(query: SupportSQLiteQuery): Flow<HistorySummaryRow>
+
+    @RawQuery
+    suspend fun historyRows(query: SupportSQLiteQuery): List<TransactionEntity>
+
+    @RawQuery
+    suspend fun historyBoundary(query: SupportSQLiteQuery): List<Long>
+
+    @RawQuery
+    suspend fun historyIds(query: SupportSQLiteQuery): List<String>
+
+    @Query("SELECT * FROM transactions WHERE transferGroupId IS NOT NULL ORDER BY dateMillis DESC")
+    fun transferRows(): Flow<List<TransactionEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putTransaction(item: TransactionEntity)

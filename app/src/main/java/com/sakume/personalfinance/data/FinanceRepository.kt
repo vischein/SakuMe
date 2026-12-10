@@ -44,6 +44,21 @@ class FinanceRepository(private val db: AppDatabase) {
         dao.transactionCountByAccount().map { rows -> rows.associate { it.accountId to it.n } }
 
     suspend fun transactionById(id: String): TransactionEntity? = dao.transaction(id)
+
+    val transferRows: Flow<List<TransactionEntity>> = dao.transferRows()
+
+    fun historySummary(criteria: HistoryCriteria): Flow<HistorySummaryRow> =
+        dao.historySummary(HistorySql.summary(criteria))
+
+    suspend fun historyRows(criteria: HistoryCriteria, windowStart: Long?): List<TransactionEntity> =
+        dao.historyRows(HistorySql.rows(criteria, windowStart))
+
+    suspend fun historyBoundary(criteria: HistoryCriteria, offset: Int): Long? =
+        dao.historyBoundary(HistorySql.boundary(criteria, offset)).firstOrNull()
+
+    suspend fun historyIds(criteria: HistoryCriteria): List<String> =
+        dao.historyIds(HistorySql.ids(criteria))
+
     private fun id() = UUID.randomUUID().toString()
 
     private fun rupiahText(v: Long): String =
