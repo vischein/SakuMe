@@ -1,5 +1,6 @@
 package com.sakume.personalfinance.ui.components
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -63,6 +64,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.sakume.personalfinance.R
 import com.sakume.personalfinance.ui.theme.CardBg
 import com.sakume.personalfinance.ui.theme.Ink
 import com.sakume.personalfinance.ui.theme.Paper
@@ -86,26 +89,26 @@ private val NavPlusSize = 58.dp
 
 private data class BottomNavItem(
     val key: String,
-    val label: String,
+    @StringRes val labelRes: Int,
     val filled: ImageVector,
     val outlined: ImageVector,
 )
 
 private data class QuickAction(
     val key: String,
-    val label: String,
+    @StringRes val labelRes: Int,
     val icon: ImageVector,
 )
 
 private val quickActions =
     listOf(
-        QuickAction("transaction", "Transaksi", Icons.Filled.Add),
-        QuickAction("cash", "Tarik Tunai", Icons.Filled.CallReceived),
-        QuickAction("transfer", "Transfer", Icons.Filled.SwapHoriz),
-        QuickAction("bill", "Tagihan", Icons.AutoMirrored.Filled.ReceiptLong),
-        QuickAction("investment", "Investasi", Icons.AutoMirrored.Filled.TrendingUp),
-        QuickAction("goal", "Tabungan", Icons.Filled.Savings),
-        QuickAction("debt", "Piutang / Utang", Icons.Filled.SwapVert),
+        QuickAction("transaction", R.string.nav_quick_transaction, Icons.Filled.Add),
+        QuickAction("cash", R.string.nav_quick_cash, Icons.Filled.CallReceived),
+        QuickAction("transfer", R.string.nav_quick_transfer, Icons.Filled.SwapHoriz),
+        QuickAction("bill", R.string.nav_quick_bill, Icons.AutoMirrored.Filled.ReceiptLong),
+        QuickAction("investment", R.string.nav_quick_investment, Icons.AutoMirrored.Filled.TrendingUp),
+        QuickAction("goal", R.string.nav_quick_goal, Icons.Filled.Savings),
+        QuickAction("debt", R.string.nav_quick_debt, Icons.Filled.SwapVert),
     )
 
 @Composable
@@ -118,18 +121,24 @@ fun SakuMeBottomBar(
 ) {
     val navItems =
         listOf(
-            BottomNavItem("Home", "Home", Icons.Filled.Home, Icons.Outlined.Home),
-            BottomNavItem("Analisis", "Insight", Icons.Filled.Insights, Icons.Outlined.Insights),
+            BottomNavItem("Home", R.string.nav_home, Icons.Filled.Home, Icons.Outlined.Home),
+            BottomNavItem("Analisis", R.string.nav_analytics, Icons.Filled.Insights, Icons.Outlined.Insights),
             BottomNavItem(
                 key = "Bills",
-                label = "Bills",
+                labelRes = R.string.nav_bills,
                 filled = Icons.AutoMirrored.Filled.ReceiptLong,
                 outlined = Icons.AutoMirrored.Outlined.ReceiptLong,
             ),
             when (investSegment) {
-                0 -> BottomNavItem("Invest", "Goals", Icons.Filled.Savings, Icons.Outlined.Savings)
-                1 -> BottomNavItem("Invest", "Invest", Icons.AutoMirrored.Filled.TrendingUp, Icons.AutoMirrored.Outlined.TrendingUp)
-                else -> BottomNavItem("Invest", "Owed", Icons.Filled.SwapVert, Icons.Outlined.SwapVert)
+                0 -> BottomNavItem("Invest", R.string.nav_goals, Icons.Filled.Savings, Icons.Outlined.Savings)
+                1 ->
+                    BottomNavItem(
+                        "Invest",
+                        R.string.nav_invest,
+                        Icons.AutoMirrored.Filled.TrendingUp,
+                        Icons.AutoMirrored.Outlined.TrendingUp,
+                    )
+                else -> BottomNavItem("Invest", R.string.nav_debts, Icons.Filled.SwapVert, Icons.Outlined.SwapVert)
             },
         )
     var menuOpen by remember { mutableStateOf(false) }
@@ -205,7 +214,7 @@ private fun NavPillItem(
     ) {
         Icon(
             imageVector = if (isSelected) item.filled else item.outlined,
-            contentDescription = if (isSelected) null else item.label,
+            contentDescription = if (isSelected) null else stringResource(item.labelRes),
             tint = fg,
             modifier = Modifier.size(22.dp),
         )
@@ -215,7 +224,7 @@ private fun NavPillItem(
             exit = fadeOut(tween(100)) + shrinkHorizontally(),
         ) {
             Text(
-                text = item.label,
+                text = stringResource(item.labelRes),
                 color = fg,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -248,7 +257,7 @@ private fun QuickAddButton(
             ).clip(CircleShape)
             .background(NavAccent)
             .clickable(
-                onClickLabel = if (open) "Tutup menu tambah" else "Buka menu tambah",
+                onClickLabel = stringResource(if (open) R.string.nav_quick_menu_close else R.string.nav_quick_menu_open),
                 role = Role.Button,
                 onClick = onToggle,
             ),
@@ -256,7 +265,7 @@ private fun QuickAddButton(
     ) {
         Icon(
             Icons.Filled.Add,
-            contentDescription = "Tambah",
+            contentDescription = stringResource(R.string.nav_quick_add),
             tint = Color.White,
             modifier =
                 Modifier
@@ -310,13 +319,17 @@ private fun QuickTile(
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(16.dp)
+    val label = stringResource(action.labelRes)
     Row(
         modifier
             .height(54.dp)
             .clip(shape)
             .background(Paper)
-            .clickable(onClickLabel = "Tambah ${action.label}", role = Role.Button, onClick = onClick)
-            .padding(horizontal = 8.dp),
+            .clickable(
+                onClickLabel = stringResource(R.string.nav_quick_add_item, label),
+                role = Role.Button,
+                onClick = onClick,
+            ).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (isSingleItem) Arrangement.Center else Arrangement.Start,
     ) {
@@ -328,7 +341,7 @@ private fun QuickTile(
         }
         Spacer(Modifier.width(8.dp))
         Text(
-            action.label,
+            label,
             color = Ink,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
