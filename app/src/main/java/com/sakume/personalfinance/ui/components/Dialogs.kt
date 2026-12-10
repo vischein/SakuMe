@@ -125,7 +125,7 @@ fun digitsOnly(s: String): String = s.filter { it.isDigit() }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AppBottomSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+internal fun AppBottomSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -248,7 +248,7 @@ private fun AutoZeroMoneyField(value: String, onValueChange: (String) -> Unit, l
 }
 
 @Composable
-private fun SheetField(
+internal fun SheetField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
@@ -291,7 +291,7 @@ private fun SheetField(
 }
 
 @Composable
-private fun SheetButton(
+internal fun SheetButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -331,7 +331,7 @@ private fun SheetButton(
 }
 
 @Stable
-private class FormSubmit(private val scope: CoroutineScope) {
+internal class FormSubmit(private val scope: CoroutineScope) {
     var submitting by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
@@ -355,13 +355,13 @@ private class FormSubmit(private val scope: CoroutineScope) {
 }
 
 @Composable
-private fun rememberFormSubmit(): FormSubmit {
+internal fun rememberFormSubmit(): FormSubmit {
     val scope = rememberCoroutineScope()
     return remember(scope) { FormSubmit(scope) }
 }
 
 @Composable
-private fun SubmitErrorText(message: String?) {
+internal fun SubmitErrorText(message: String?) {
     if (message == null) return
     Spacer(Modifier.height(10.dp))
     Text(
@@ -1154,7 +1154,7 @@ private fun CardPickerField(
 }
 
 @Composable
-private fun OptionCardList(
+internal fun OptionCardList(
     options: List<String>,
     selectedIndex: Int,
     display: (String) -> String = { it },
