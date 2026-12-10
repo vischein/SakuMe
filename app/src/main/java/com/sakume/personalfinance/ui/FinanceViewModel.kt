@@ -57,7 +57,6 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val accounts = listFrom { it.accounts }
-    val transactions = listFrom { it.transactions }
     val bills = listFrom { it.bills }
     val investments = listFrom { it.investments }
     val holdings = listFrom { it.holdings }
@@ -107,6 +106,15 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
 
     fun historyIds(request: HistoryRequest): Flow<Pair<HistoryRequest, Set<String>>> =
         historyMatchingIds(repo, request).flowOn(Dispatchers.Default)
+
+    private var lastAnalytics: AnalyticsData? = null
+
+    fun cachedAnalytics(request: AnalyticsRequest): AnalyticsData? = lastAnalytics?.takeIf { it.request == request }
+
+    fun analytics(request: AnalyticsRequest): Flow<AnalyticsData> =
+        analyticsData(repo, request)
+            .flowOn(Dispatchers.Default)
+            .onEach { lastAnalytics = it }
 
     private var openJob: Job? = null
 

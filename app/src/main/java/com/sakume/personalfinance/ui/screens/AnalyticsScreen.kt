@@ -55,11 +55,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sakume.personalfinance.data.AccountEntity
 import com.sakume.personalfinance.data.FlowSummary
-import com.sakume.personalfinance.data.classifyFlow
-import com.sakume.personalfinance.data.countsAsExpense
-import com.sakume.personalfinance.data.countsAsIncome
-import com.sakume.personalfinance.data.summarizeFlow
 import com.sakume.personalfinance.ui.FinanceViewModel
+import com.sakume.personalfinance.ui.AnalyticsData
+import com.sakume.personalfinance.ui.AnalyticsRequest
+import com.sakume.personalfinance.data.CategoryTotal
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sakume.personalfinance.data.BillEntity
 import com.sakume.personalfinance.data.DebtEntity
@@ -153,7 +152,7 @@ private data class SpendSeries(val buckets: List<SpendBucket>, val unit: String)
 
 private data class Slice(val label: String, val amount: Long, val color: Color, val categories: Set<String> = emptySet())
 
-private fun buildSpendSeries(expenses: List<TransactionEntity>, period: PeriodRange): SpendSeries {
+private fun analyticsRequest(period: PeriodRange): AnalyticsRequest {
     val spanDays = (period.end - period.start) / 86_400_000L
     val (field, step, unit) = when {
         spanDays <= 32L -> Triple(Calendar.DAY_OF_MONTH, 1, "harian")
@@ -168,15 +167,17 @@ private fun buildSpendSeries(expenses: List<TransactionEntity>, period: PeriodRa
         cal.add(field, step)
     }
     if (starts.isEmpty()) starts.add(period.start)
-    val sums = LongArray(starts.size)
-    expenses.forEach { t ->
-        val idx = starts.indexOfLast { it <= t.dateMillis }.coerceAtLeast(0)
-        sums[idx] += t.amount
-    }
-    
+    val prev = previousRange(period)
+    return AnalyticsRequest(period.label, period.start, period.end, prev.start, prev.end, starts, unit)
+}
+
+private fun spendSeries(data: AnalyticsData): SpendSeries {
+    val starts = data.request.bucketStarts
     return SpendSeries(
-        starts.mapIndexed { i, start -> SpendBucket(start, sums[i], starts.getOrNull(i + 1) ?: period.end) },
-        unit
+        starts.mapIndexed { i, start ->
+            SpendBucket(start, data.bucketTotals[i], starts.getOrNull(i + 1) ?: data.request.end)
+        },
+        data.request.bucketUnit
     )
 }
 
@@ -187,14 +188,14 @@ private fun bucketLabel(ms: Long, unit: String): String {
     return if (unit == "bulanan") month else "${c.get(Calendar.DAY_OF_MONTH)} $month"
 }
 
-private fun toSlices(entries: List<Map.Entry<String, Long>>, byId: Map<String, CategoryEntity>, maxShown: Int = 5): List<Slice> {
+private fun toSlices(entries: List<CategoryTotal>, byId: Map<String, CategoryEntity>, maxShown: Int = 5): List<Slice> {
     val shown = entries.take(maxShown).map { e ->
-        val c = byId[e.key]
-        Slice(c?.name ?: "Lainnya", e.value, categoryColor(c), setOf(e.key))
+        val c = byId[e.categoryId]
+        Slice(c?.name ?: "Lainnya", e.total, categoryColor(c), setOf(e.categoryId))
     }
     val rest = entries.drop(maxShown)
     return if (rest.isEmpty()) shown
-    else shown + Slice("Lainnya (${rest.size})", rest.sumOf { it.value }, SliceRest, rest.map { it.key }.toSet())
+    else shown + Slice("Lainnya (${rest.size})", rest.sumOf { it.total }, SliceRest, rest.map { it.categoryId }.toSet())
 }
 
 private fun Modifier.tappable(label: String, onClick: () -> Unit): Modifier =
@@ -227,83 +228,67 @@ fun AnalyticsRoute(
     onPeriodIndexChange: (Int) -> Unit = {},
     listState: LazyListState = rememberLazyListState()
 ) {
-    val tx by vm.transactions.collectAsStateWithLifecycle()
+    val periods = remember { periodRanges() }
+    var localPeriodIndex by remember { mutableStateOf(0) }
+    val selectedPeriod = (periodIndex ?: localPeriodIndex).coerceIn(0, periods.lastIndex)
+    val request = remember(periods, selectedPeriod) { analyticsRequest(periods[selectedPeriod]) }
+    val dataFlow = remember(request) { vm.analytics(request) }
+    val data by dataFlow.collectAsStateWithLifecycle(vm.cachedAnalytics(request))
+
     AnalyticsScreen(
         accounts = accounts,
-        tx = tx,
+        periodLabels = periods.map { it.label },
+        selectedPeriod = selectedPeriod,
+        data = data,
         bills = bills,
         debts = debts,
         onManageAccounts = onManageAccounts,
         onOpenHistory = onOpenHistory,
         onOpenDebts = onOpenDebts,
-        periodIndex = periodIndex,
-        onPeriodIndexChange = onPeriodIndexChange,
+        onSelectPeriod = {
+            localPeriodIndex = it
+            onPeriodIndexChange(it)
+        },
         listState = listState
     )
 }
 
 @Composable
-fun AnalyticsScreen(
+private fun AnalyticsScreen(
     accounts: List<AccountEntity>,
-    tx: List<TransactionEntity>,
-    bills: List<BillEntity> = emptyList(),
-    debts: List<DebtEntity> = emptyList(),
-    onManageAccounts: () -> Unit = {},
-    onOpenHistory: (HistoryFilter) -> Unit = {},
-    onOpenDebts: (String) -> Unit = {},
-    periodIndex: Int? = null,
-    onPeriodIndexChange: (Int) -> Unit = {},
-    listState: LazyListState = rememberLazyListState()
+    periodLabels: List<String>,
+    selectedPeriod: Int,
+    data: AnalyticsData?,
+    bills: List<BillEntity>,
+    debts: List<DebtEntity>,
+    onManageAccounts: () -> Unit,
+    onOpenHistory: (HistoryFilter) -> Unit,
+    onOpenDebts: (String) -> Unit,
+    onSelectPeriod: (Int) -> Unit,
+    listState: LazyListState
 ) {
+    if (data == null) {
+        Box(Modifier.fillMaxSize().background(Paper))
+        return
+    }
     val categoriesById = LocalCategories.current
-    val periods = remember { periodRanges() }
-    
-    var localPeriodIndex by remember { mutableStateOf(0) }
-    val selectedPeriod = (periodIndex ?: localPeriodIndex).coerceIn(0, periods.lastIndex)
-    val period = periods[selectedPeriod]
-    val prev = remember(period) { previousRange(period) }
+    val period = PeriodRange(data.request.start, data.request.end, data.request.periodLabel)
+    val flow = data.flow
 
-    val inPeriod = remember(tx, period) {
-        tx.filter { it.dateMillis >= period.start && it.dateMillis < period.end }
-    }
-    val inPrev = remember(tx, prev) {
-        tx.filter { it.dateMillis >= prev.start && it.dateMillis < prev.end }
-    }
-
-    val expenses = remember(inPeriod) { inPeriod.filter { classifyFlow(it).countsAsExpense } }
-    val incomes = remember(inPeriod) { inPeriod.filter { classifyFlow(it).countsAsIncome } }
-    val prevExpenses = remember(inPrev) { inPrev.filter { classifyFlow(it).countsAsExpense } }
-    val prevIncomes = remember(inPrev) { inPrev.filter { classifyFlow(it).countsAsIncome } }
-    val flow = remember(inPeriod) { inPeriod.summarizeFlow() }
-
-    val totalOut = expenses.sumOf { it.amount }
-    val totalIn = incomes.sumOf { it.amount }
+    val totalOut = flow.expense
+    val totalIn = flow.income
     val net = totalIn - totalOut
-    val prevOut = prevExpenses.sumOf { it.amount }
-    val prevIn = prevIncomes.sumOf { it.amount }
+    val prevOut = data.previousFlow.expense
+    val prevIn = data.previousFlow.income
     val days = daysInRange(period.start, period.end)
     val dailyAvg = if (days > 0) totalOut / days else 0L
     val savingsRate = flow.savingsRate
 
-    val outByCategory = remember(expenses) {
-        expenses.groupBy { it.categoryId }
-            .mapValues { (_, list) -> list.sumOf { it.amount } }
-            .entries
-            .sortedByDescending { it.value }
-    }
-    val inByCategory = remember(incomes) {
-        incomes.groupBy { it.categoryId }
-            .mapValues { (_, list) -> list.sumOf { it.amount } }
-            .entries
-            .sortedByDescending { it.value }
-    }
-    val spentByAccount = remember(expenses) {
-        expenses.groupBy { it.accountId }.mapValues { (_, list) -> list.sumOf { it.amount } }
-    }
-    val topExpenses = remember(expenses) {
-        expenses.sortedByDescending { it.amount }.take(5)
-    }
-    val series = remember(expenses, period) { buildSpendSeries(expenses, period) }
+    val outByCategory = data.outByCategory
+    val inByCategory = data.inByCategory
+    val spentByAccount = data.spentByAccount
+    val topExpenses = data.topExpenses
+    val series = remember(data) { spendSeries(data) }
 
     val billsPaid = remember(bills, period) {
         bills.filter { it.isPaid && (it.paidAtMillis ?: 0L) in period.start until period.end }
@@ -332,8 +317,8 @@ fun AnalyticsScreen(
         buildInsight(
             totalIn = totalIn,
             totalOut = totalOut,
-            topCategory = outByCategory.firstOrNull()?.key?.let { categoriesById[it]?.name ?: "Lainnya" },
-            topCategoryAmount = outByCategory.firstOrNull()?.value ?: 0L,
+            topCategory = outByCategory.firstOrNull()?.categoryId?.let { categoriesById[it]?.name ?: "Lainnya" },
+            topCategoryAmount = outByCategory.firstOrNull()?.total ?: 0L,
             dailyAvg = dailyAvg,
             outChangePct = outChangePct,
             savingsRate = savingsRate,
@@ -375,12 +360,9 @@ fun AnalyticsScreen(
 
         item {
             SegmentedChips(
-                options = periods.map { it.label },
+                options = periodLabels,
                 selectedIndex = selectedPeriod,
-                onSelect = {
-                    localPeriodIndex = it
-                    onPeriodIndexChange(it)
-                }
+                onSelect = onSelectPeriod
             )
         }
 
@@ -452,7 +434,7 @@ fun AnalyticsScreen(
                 SpendTrendCard(
                     series = series,
                     dailyAvg = dailyAvg,
-                    transactionCount = expenses.size,
+                    transactionCount = data.expenseCount,
                     onBarClick = { b ->
                         val label = bucketLabel(b.startMillis, series.unit)
                         val title = when (series.unit) {

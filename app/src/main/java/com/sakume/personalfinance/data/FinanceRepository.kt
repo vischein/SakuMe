@@ -12,7 +12,6 @@ val HOLDING_TYPES = listOf("Crypto", "ETF", "Saham")
 class FinanceRepository(private val db: AppDatabase) {
     private val dao = db.dao()
     val accounts: Flow<List<AccountEntity>> = dao.accounts()
-    val transactions: Flow<List<TransactionEntity>> = dao.transactions()
     val bills: Flow<List<BillEntity>> = dao.bills()
     val investments: Flow<List<InvestmentEntity>> = dao.investments()
     val holdings: Flow<List<InvestmentHoldingEntity>> = dao.holdings()
@@ -44,6 +43,27 @@ class FinanceRepository(private val db: AppDatabase) {
         dao.transactionCountByAccount().map { rows -> rows.associate { it.accountId to it.n } }
 
     suspend fun transactionById(id: String): TransactionEntity? = dao.transaction(id)
+
+    suspend fun categoryTotals(kinds: List<String>, startMillis: Long, endMillis: Long): List<CategoryTotal> =
+        dao.categoryTotals(kinds, startMillis, endMillis)
+
+    suspend fun accountTotals(kinds: List<String>, startMillis: Long, endMillis: Long): Map<String, Long> =
+        dao.accountTotals(kinds, startMillis, endMillis).associate { it.accountId to it.total }
+
+    suspend fun largestTransactions(
+        kinds: List<String>,
+        startMillis: Long,
+        endMillis: Long,
+        limit: Int
+    ): List<TransactionEntity> = dao.largestTransactions(kinds, startMillis, endMillis, limit)
+
+    suspend fun bucketTotals(
+        kinds: List<String>,
+        startMillis: Long,
+        endMillis: Long,
+        bucketStarts: List<Long>
+    ): List<BucketTotal> =
+        dao.bucketTotals(AnalyticsSql.bucketTotals(kinds, startMillis, endMillis, bucketStarts))
 
     val transferRows: Flow<List<TransactionEntity>> = dao.transferRows()
 

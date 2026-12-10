@@ -82,9 +82,6 @@ interface FinanceDao {
     suspend fun deleteTransactionsForAccount(accountId: String)
 
     @Query("SELECT * FROM transactions ORDER BY dateMillis DESC")
-    fun transactions(): Flow<List<TransactionEntity>>
-
-    @Query("SELECT * FROM transactions ORDER BY dateMillis DESC")
     suspend fun allTransactions(): List<TransactionEntity>
 
     @Query(
@@ -92,6 +89,30 @@ interface FinanceDao {
             "WHERE dateMillis >= :startMillis AND dateMillis < :endMillis GROUP BY kind"
     )
     fun flowTotals(startMillis: Long, endMillis: Long): Flow<List<FlowKindTotal>>
+
+    @Query(
+        "SELECT categoryId AS categoryId, SUM(amount) AS total, COUNT(*) AS n FROM transactions " +
+            "WHERE dateMillis >= :startMillis AND dateMillis < :endMillis AND (" + FlowSql.KIND + ") IN (:kinds) " +
+            "GROUP BY categoryId ORDER BY total DESC, MAX(dateMillis) DESC"
+    )
+    suspend fun categoryTotals(kinds: List<String>, startMillis: Long, endMillis: Long): List<CategoryTotal>
+
+    @Query(
+        "SELECT accountId AS accountId, SUM(amount) AS total FROM transactions " +
+            "WHERE dateMillis >= :startMillis AND dateMillis < :endMillis AND (" + FlowSql.KIND + ") IN (:kinds) " +
+            "GROUP BY accountId"
+    )
+    suspend fun accountTotals(kinds: List<String>, startMillis: Long, endMillis: Long): List<AccountTotal>
+
+    @Query(
+        "SELECT * FROM transactions " +
+            "WHERE dateMillis >= :startMillis AND dateMillis < :endMillis AND (" + FlowSql.KIND + ") IN (:kinds) " +
+            "ORDER BY amount DESC, dateMillis DESC LIMIT :limit"
+    )
+    suspend fun largestTransactions(kinds: List<String>, startMillis: Long, endMillis: Long, limit: Int): List<TransactionEntity>
+
+    @RawQuery
+    suspend fun bucketTotals(query: SupportSQLiteQuery): List<BucketTotal>
 
     @Query("SELECT * FROM transactions ORDER BY dateMillis DESC LIMIT :limit")
     fun latestTransactions(limit: Int): Flow<List<TransactionEntity>>
