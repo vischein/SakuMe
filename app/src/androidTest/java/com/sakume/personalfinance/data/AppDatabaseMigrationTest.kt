@@ -72,4 +72,21 @@ class AppDatabaseMigrationTest {
         }
         migrated.close()
     }
+
+    @Test fun migrationSeventeenToEighteenAddsIndexesAndKeepsData() {
+        val databaseName = "sakume-migration-v17-to-v18"
+        helper.createDatabase(databaseName, 17).apply {
+            execSQL("INSERT INTO accounts (id, name, type, balance, openingBalance, sortOrder) VALUES ('a1', 'Cash', 'Cash', 70000, 100000, 0)")
+            execSQL("INSERT INTO bills (id, provider, itemName, amount, dueDateMillis, tenorMonths, installmentIndex, isPaid, paymentTransactionId) VALUES ('b1', 'PLN', 'Listrik', 100000, 1700000000000, 1, 1, 1, 't1')")
+            close()
+        }
+        val migrated = helper.runMigrationsAndValidate(databaseName, 18, true, AppDatabase.MIGRATION_17_18)
+        migrated.query("SELECT id FROM bills WHERE paymentTransactionId = 't1'").use { c ->
+            check(c.moveToFirst())
+            assertEquals("b1", c.getString(0))
+        }
+        migrated.query("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'index_bills_paymentTransactionId'").use { c ->
+            assertEquals(1, c.count)
+        }
+    }
 }

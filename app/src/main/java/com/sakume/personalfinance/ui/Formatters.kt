@@ -2,13 +2,14 @@ package com.sakume.personalfinance.ui
 
 import com.sakume.personalfinance.data.AccountEntity
 import com.sakume.personalfinance.data.BillEntity
+import com.sakume.personalfinance.data.MoneyFormat
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-fun rupiah(value: Long): String = NumberFormat.getCurrencyInstance(Locale("id", "ID")).apply { maximumFractionDigits = 0 }.format(value)
+fun rupiah(value: Long): String = MoneyFormat.currency(value)
 
 fun displayCategory(raw: String): String =
     raw

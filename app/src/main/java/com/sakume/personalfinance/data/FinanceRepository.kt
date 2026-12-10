@@ -22,7 +22,7 @@ class FinanceRepository(private val db: AppDatabase) {
     private fun id() = UUID.randomUUID().toString()
 
     private fun rupiahText(v: Long): String =
-        "Rp" + java.text.NumberFormat.getInstance(java.util.Locale("id", "ID")).format(v)
+        "Rp" + MoneyFormat.plain(v)
 
     private fun requireCanHold(account: AccountEntity, newBalance: Long, regularMessage: String) {
         require(account.canHold(newBalance)) {
@@ -76,13 +76,13 @@ class FinanceRepository(private val db: AppDatabase) {
         require(!hasTransactions) {
             "Rekening masih memiliki histori transaksi. Hapus atau pindahkan histori terkait terlebih dahulu."
         }
-        val activeContribs = dao.allContributions().any { it.accountId == accountId }
+        val activeContribs = dao.hasContributionFromAccount(accountId)
         require(!activeContribs) {
             "Masih ada kontribusi investasi dari rekening ini. Tarik dulu atau hapus asetnya."
         }
-        val paidBill = dao.allBills().any { it.paidAccountId == accountId }
+        val paidBill = dao.hasBillPaidFromAccount(accountId)
         require(!paidBill) { "Rekening masih terhubung ke pembayaran tagihan." }
-        val paidDebt = dao.allDebts().any { it.paidAccountId == accountId }
+        val paidDebt = dao.hasDebtPaidFromAccount(accountId)
         require(!paidDebt) { "Rekening masih terhubung ke pelunasan utang/piutang." }
         dao.deleteAccount(accountId)
     }
@@ -164,13 +164,13 @@ class FinanceRepository(private val db: AppDatabase) {
         require(old.debtId == null && old.investmentAssetId == null && old.feeAssetId == null) {
             "Transaksi pembayaran utang/piutang atau investasi tidak dapat diedit dari riwayat. Ubah melalui layar asalnya."
         }
-        require(dao.allBills().none { it.paymentTransactionId == txId }) {
+        require(dao.billByPaymentTransaction(txId) == null) {
             "Transaksi pembayaran tagihan tidak dapat diedit dari riwayat. Ubah melalui layar Tagihan."
         }
-        require(dao.allDebts().none { it.paymentTransactionId == txId }) {
+        require(dao.debtByPaymentTransaction(txId) == null) {
             "Transaksi pelunasan utang/piutang tidak dapat diedit dari riwayat. Ubah melalui layar Utang/Piutang."
         }
-        require(dao.allContributions().none { it.transactionId == txId }) {
+        require(dao.contributionsForTransaction(txId).isEmpty()) {
             "Transaksi kontribusi investasi tidak dapat diedit dari riwayat. Ubah melalui layar Investasi."
         }
 
@@ -255,7 +255,7 @@ class FinanceRepository(private val db: AppDatabase) {
                 dao.putAccount(account.copy(balance = newBalance))
             }
 
-            dao.allBills().firstOrNull { it.paymentTransactionId == item.id }?.let { bill ->
+            dao.billByPaymentTransaction(item.id)?.let { bill ->
                 dao.putBill(
                     bill.copy(
                         isPaid = false,
@@ -265,12 +265,10 @@ class FinanceRepository(private val db: AppDatabase) {
                     )
                 )
             }
-            val linkedDebt = item.debtId?.let { dId -> dao.allDebts().firstOrNull { it.id == dId } }
-                ?: dao.allDebts().firstOrNull { it.paymentTransactionId == item.id }
+            val linkedDebt = item.debtId?.let { dId -> dao.debt(dId) }
+                ?: dao.debtByPaymentTransaction(item.id)
             if (linkedDebt != null) {
-                val lastOther = dao.allTransactions()
-                    .filter { it.debtId == linkedDebt.id && it.id != item.id }
-                    .maxByOrNull { it.dateMillis }
+                val lastOther = dao.latestDebtPaymentExcluding(linkedDebt.id, item.id)
                 dao.putDebt(
                     linkedDebt.copy(
                         paidAmount = (linkedDebt.paidAmount - item.amount).coerceAtLeast(0L),
@@ -284,7 +282,7 @@ class FinanceRepository(private val db: AppDatabase) {
 
             val assetId = item.investmentAssetId
             if (assetId != null) {
-                val asset = dao.allInvestments().firstOrNull { it.id == assetId }
+                val asset = dao.investment(assetId)
                 when (item.type) {
                     "expense" -> {
                         if (asset != null && !asset.archived) {
@@ -293,14 +291,14 @@ class FinanceRepository(private val db: AppDatabase) {
                             require(asset.value - item.amount >= held) { "Saldo platform sudah dipakai untuk aset. Hapus aset terlebih dahulu" }
                             dao.putInvestment(asset.copy(value = asset.value - item.amount))
                         }
-                        dao.allContributions().filter { it.transactionId == item.id }.forEach { contribution ->
+                        dao.contributionsForTransaction(item.id).forEach { contribution ->
                             dao.deleteContribution(contribution.id)
                         }
                     }
                     "income" -> {
                         if (asset != null && !asset.archived) {
                             dao.putInvestment(asset.copy(value = asset.value + item.amount))
-                            val existing = dao.allContributions().firstOrNull { it.transactionId == item.id }
+                            val existing = dao.contributionsForTransaction(item.id).firstOrNull()
                             if (existing == null) {
                                 dao.putContribution(
                                     InvestmentContributionEntity(
@@ -393,7 +391,7 @@ class FinanceRepository(private val db: AppDatabase) {
     suspend fun payBills(billsToPay: List<BillEntity>, accountId: String) = db.withTransaction {
         val account = dao.account(accountId) ?: error("Rekening tidak ditemukan")
         val requestedIds = billsToPay.map { it.id }.toSet()
-        val unpaid = dao.allBills().filter { it.id in requestedIds && !it.isPaid }
+        val unpaid = requestedIds.chunked(500).flatMap { dao.unpaidBillsByIds(it) }
         val total = unpaid.sumOf { it.amount }
         require(total > 0) { "Tidak ada tagihan aktif" }
         requireCanHold(account, account.balance - total, "Saldo rekening tidak cukup")
@@ -487,7 +485,7 @@ class FinanceRepository(private val db: AppDatabase) {
     }
 
     suspend fun updateGoal(id: String, name: String, target: Long, deadlineMillis: Long?, category: String) = db.withTransaction {
-        val goal = dao.allInvestments().firstOrNull { it.id == id && it.kind == KIND_GOAL }
+        val goal = dao.investment(id)?.takeIf { it.kind == KIND_GOAL }
             ?: error("Goal tidak ditemukan")
         require(name.isNotBlank()) { "Nama goal wajib diisi" }
         require(target > 0L) { "Target harus lebih dari nol" }
@@ -502,7 +500,7 @@ class FinanceRepository(private val db: AppDatabase) {
     }
 
     suspend fun updateInvestment(id: String, name: String, target: Long?) {
-        val asset = dao.allInvestments().firstOrNull { it.id == id }
+        val asset = dao.investment(id)
             ?: error("Aset tidak ditemukan")
         require(name.isNotBlank()) { "Nama aset wajib diisi" }
         dao.putInvestment(asset.copy(name = name.trim(), target = target?.takeIf { it > 0 }))
@@ -511,7 +509,7 @@ class FinanceRepository(private val db: AppDatabase) {
     suspend fun contribute(assetId: String, accountId: String, amount: Long, adminFee: Long = 0L) = db.withTransaction {
         require(amount > 0) { "Nominal harus lebih dari nol" }
         require(adminFee >= 0) { "Biaya admin tidak valid" }
-        val asset = dao.allInvestments().firstOrNull { it.id == assetId && !it.archived }
+        val asset = dao.investment(assetId)?.takeIf { !it.archived }
             ?: error("Aset tidak ditemukan")
         val account = dao.account(accountId) ?: error("Rekening tidak ditemukan")
         requireCanHold(account, account.balance - amount - adminFee, "Saldo rekening tidak cukup")
@@ -543,7 +541,7 @@ class FinanceRepository(private val db: AppDatabase) {
         require(cleanName.isNotBlank()) { "Nama aset wajib diisi" }
         require(type in HOLDING_TYPES) { "Jenis aset tidak valid" }
         require(cost > 0) { "Nominal harus lebih dari nol" }
-        val platform = dao.allInvestments().firstOrNull { it.id == platformId && !it.archived }
+        val platform = dao.investment(platformId)?.takeIf { !it.archived }
             ?: error("Platform tidak ditemukan")
         val available = platform.value - dao.holdingsForPlatform(platformId).sumOf { it.cost }
         require(cost <= available) { "Saldo platform tidak cukup (tersedia $available)" }
@@ -558,7 +556,7 @@ class FinanceRepository(private val db: AppDatabase) {
         require(amount > 0) { "Nominal harus lebih dari nol" }
         require(adminFee >= 0) { "Biaya admin tidak valid" }
         require(adminFee <= amount) { "Biaya admin melebihi nominal tarik" }
-        val asset = dao.allInvestments().firstOrNull { it.id == assetId && !it.archived }
+        val asset = dao.investment(assetId)?.takeIf { !it.archived }
             ?: error("Aset tidak ditemukan")
         val available = asset.value - dao.holdingsForPlatform(assetId).sumOf { it.cost }
         require(available >= amount) { "Saldo platform tidak cukup (tersedia $available)" }
@@ -597,7 +595,7 @@ class FinanceRepository(private val db: AppDatabase) {
     }
 
     suspend fun deleteInvestment(assetId: String) = db.withTransaction {
-        val asset = dao.allInvestments().firstOrNull { it.id == assetId } ?: return@withTransaction
+        val asset = dao.investment(assetId) ?: return@withTransaction
         val contributions = dao.contributions(assetId)
         contributions.groupBy { it.accountId }.forEach { (accountId, lots) ->
             val total = lots.sumOf { it.amount }
@@ -625,7 +623,7 @@ class FinanceRepository(private val db: AppDatabase) {
     suspend fun addSchedule(assetId: String, accountId: String, amount: Long, dayOfWeek: Int) {
         require(amount > 0) { "Nominal harus lebih dari nol" }
         require(dayOfWeek in 1..7) { "Hari tidak valid" }
-        val asset = dao.allInvestments().firstOrNull { it.id == assetId && !it.archived }
+        val asset = dao.investment(assetId)?.takeIf { !it.archived }
             ?: error("Aset tidak ditemukan")
         dao.account(accountId) ?: error("Rekening tidak ditemukan")
         dao.putSchedule(
@@ -687,7 +685,7 @@ class FinanceRepository(private val db: AppDatabase) {
 
         for (initial in dao.allSchedules()) {
             if (!initial.enabled) continue
-            val asset = dao.allInvestments().firstOrNull { it.id == initial.assetId }
+            val asset = dao.investment(initial.assetId)
             var schedule = initial
             var dueAt = nextWeeklyDue(schedule, now)
             while (dueAt != null && dueAt <= now) {
@@ -707,9 +705,8 @@ class FinanceRepository(private val db: AppDatabase) {
                         if (!current.enabled || (current.lastRunMillis ?: Long.MIN_VALUE) >= occurrenceAt) {
                             return@withTransaction
                         }
-                        val currentAsset = dao.allInvestments().firstOrNull {
-                            it.id == current.assetId && !it.archived
-                        } ?: error("Aset tidak ditemukan")
+                        val currentAsset = dao.investment(current.assetId)?.takeIf { !it.archived }
+                            ?: error("Aset tidak ditemukan")
                         val account = dao.account(current.accountId) ?: error("Rekening tidak ditemukan")
                         requireCanHold(account, account.balance - current.amount, "Saldo rekening tidak cukup")
                         val txId = id()
@@ -954,7 +951,7 @@ class FinanceRepository(private val db: AppDatabase) {
         amount: Long,
         dueDateMillis: Long?
     ) = db.withTransaction {
-        val debt = dao.allDebts().firstOrNull { it.id == debtId } ?: error("Data tidak ditemukan")
+        val debt = dao.debt(debtId) ?: error("Data tidak ditemukan")
         val name = person.trim()
         require(name.isNotEmpty()) { "Nama orang wajib diisi" }
         require(amount > 0L) { "Nominal harus lebih dari nol" }
@@ -976,7 +973,7 @@ class FinanceRepository(private val db: AppDatabase) {
     }
 
     suspend fun payDebt(debtId: String, accountId: String, amount: Long) = db.withTransaction {
-        val debt = dao.allDebts().firstOrNull { it.id == debtId } ?: error("Data tidak ditemukan")
+        val debt = dao.debt(debtId) ?: error("Data tidak ditemukan")
         require(!debt.isPaid && debt.remaining > 0L) { "Sudah ditandai lunas" }
         require(amount > 0L) { "Nominal harus lebih dari nol" }
         require(amount <= debt.remaining) { "Nominal melebihi sisa yang harus dibayar" }
@@ -1019,9 +1016,9 @@ class FinanceRepository(private val db: AppDatabase) {
         payDebt(debt.id, accountId, debt.remaining)
 
     suspend fun markDebtUnpaid(debt: DebtEntity) = db.withTransaction {
-        val current = dao.allDebts().firstOrNull { it.id == debt.id } ?: return@withTransaction
+        val current = dao.debt(debt.id) ?: return@withTransaction
         require(current.paidAmount > 0L) { "Belum ada pembayaran" }
-        val last = dao.allTransactions().filter { it.debtId == current.id }.maxByOrNull { it.dateMillis }
+        val last = dao.latestDebtPayment(current.id)
         if (last != null) {
             deleteTransactionInternal(last.id)
         } else {
@@ -1035,8 +1032,8 @@ class FinanceRepository(private val db: AppDatabase) {
     }
 
     suspend fun deleteDebt(debtId: String) = db.withTransaction {
-        val debt = dao.allDebts().firstOrNull { it.id == debtId } ?: return@withTransaction
-        val payments = dao.allTransactions().filter { it.debtId == debtId }
+        val debt = dao.debt(debtId) ?: return@withTransaction
+        val payments = dao.transactionsForDebt(debtId)
         if (payments.isNotEmpty()) {
             payments.forEach { deleteTransactionInternal(it.id) }
         } else if (debt.paidAmount > 0L) {

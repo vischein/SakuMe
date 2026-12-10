@@ -8,8 +8,13 @@ fun buildDisplayTransactions(
     transactions: List<TransactionEntity>,
     accounts: List<AccountEntity>
 ): List<TransactionEntity> {
-    val result = mutableListOf<TransactionEntity>()
-    val handledGroups = mutableSetOf<String>()
+    val result = ArrayList<TransactionEntity>(transactions.size)
+    val handledGroups = HashSet<String>()
+    val byGroup = transactions
+        .filter { it.transferGroupId != null }
+        .groupBy { it.transferGroupId!! }
+    val accountsById = HashMap<String, AccountEntity>(accounts.size * 2)
+    accounts.forEach { accountsById.putIfAbsent(it.id, it) }
 
     transactions
         .sortedByDescending { it.dateMillis }
@@ -23,19 +28,13 @@ fun buildDisplayTransactions(
 
             if (!handledGroups.add(group)) return@forEach
 
-            val pair = transactions.filter { it.transferGroupId == group }
+            val pair = byGroup.getValue(group)
             val out = pair.firstOrNull { it.type == "transfer_out" } ?: item
             val input = pair.firstOrNull { it.type == "transfer_in" }
 
-            val fromName = accounts
-                .firstOrNull { it.id == out.accountId }
-                ?.name
-                ?: "Rekening"
+            val fromName = accountsById[out.accountId]?.name ?: "Rekening"
 
-            val toName = accounts
-                .firstOrNull { it.id == input?.accountId }
-                ?.name
-                ?: "Rekening"
+            val toName = input?.accountId?.let { accountsById[it]?.name } ?: "Rekening"
 
             val isCashOut =
                 out.note.contains("tarik tunai", ignoreCase = true) ||

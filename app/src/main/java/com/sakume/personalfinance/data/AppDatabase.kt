@@ -118,6 +118,15 @@ interface FinanceDao {
     @Query("SELECT * FROM bills WHERE id = :id LIMIT 1")
     suspend fun bill(id: String): BillEntity?
 
+    @Query("SELECT * FROM bills WHERE paymentTransactionId = :txId LIMIT 1")
+    suspend fun billByPaymentTransaction(txId: String): BillEntity?
+
+    @Query("SELECT * FROM bills WHERE id IN (:ids) AND isPaid = 0")
+    suspend fun unpaidBillsByIds(ids: List<String>): List<BillEntity>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM bills WHERE paidAccountId = :accountId)")
+    suspend fun hasBillPaidFromAccount(accountId: String): Boolean
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putBill(item: BillEntity)
 
@@ -135,6 +144,9 @@ interface FinanceDao {
 
     @Query("SELECT * FROM investments")
     suspend fun allInvestments(): List<InvestmentEntity>
+
+    @Query("SELECT * FROM investments WHERE id = :id LIMIT 1")
+    suspend fun investment(id: String): InvestmentEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putInvestment(item: InvestmentEntity)
@@ -172,6 +184,12 @@ interface FinanceDao {
     @Query("SELECT * FROM investment_contributions")
     suspend fun allContributions(): List<InvestmentContributionEntity>
 
+    @Query("SELECT * FROM investment_contributions WHERE transactionId = :txId")
+    suspend fun contributionsForTransaction(txId: String): List<InvestmentContributionEntity>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM investment_contributions WHERE accountId = :accountId)")
+    suspend fun hasContributionFromAccount(accountId: String): Boolean
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putContribution(item: InvestmentContributionEntity)
 
@@ -189,6 +207,24 @@ interface FinanceDao {
 
     @Query("SELECT * FROM debts")
     suspend fun allDebts(): List<DebtEntity>
+
+    @Query("SELECT * FROM debts WHERE id = :id LIMIT 1")
+    suspend fun debt(id: String): DebtEntity?
+
+    @Query("SELECT * FROM debts WHERE paymentTransactionId = :txId LIMIT 1")
+    suspend fun debtByPaymentTransaction(txId: String): DebtEntity?
+
+    @Query("SELECT EXISTS(SELECT 1 FROM debts WHERE paidAccountId = :accountId)")
+    suspend fun hasDebtPaidFromAccount(accountId: String): Boolean
+
+    @Query("SELECT * FROM transactions WHERE debtId = :debtId")
+    suspend fun transactionsForDebt(debtId: String): List<TransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE debtId = :debtId AND id != :excludeTxId ORDER BY dateMillis DESC LIMIT 1")
+    suspend fun latestDebtPaymentExcluding(debtId: String, excludeTxId: String): TransactionEntity?
+
+    @Query("SELECT * FROM transactions WHERE debtId = :debtId ORDER BY dateMillis DESC LIMIT 1")
+    suspend fun latestDebtPayment(debtId: String): TransactionEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putDebt(item: DebtEntity)
@@ -300,7 +336,7 @@ interface FinanceDao {
         SalaryScheduleEntity::class,
         CategoryEntity::class
     ],
-    version = 17,
+    version = 18,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -537,6 +573,18 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_debtId_dateMillis` ON `transactions` (`debtId`, `dateMillis`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_dateMillis` ON `transactions` (`dateMillis`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_bills_paymentTransactionId` ON `bills` (`paymentTransactionId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_bills_paidAccountId` ON `bills` (`paidAccountId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_bills_parentBillId` ON `bills` (`parentBillId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_debts_paymentTransactionId` ON `debts` (`paymentTransactionId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_debts_paidAccountId` ON `debts` (`paidAccountId`)")
+            }
+        }
+
         internal val SEED_ON_CREATE = object : RoomDatabase.Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 seedCategories(db)
@@ -547,7 +595,7 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4,
             MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9,
             MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
-            MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17
+            MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18
         )
 
         /**

@@ -47,7 +47,15 @@ fun List<AccountEntity>.creditOwedTotal(): Long = sumOf { it.owed }
 @Serializable
 @Entity(
     tableName = "transactions",
-    indices = [Index("accountId"), Index("transferGroupId"), Index("investmentAssetId"), Index("feeAssetId"), Index("categoryId")]
+    indices = [
+        Index("accountId"),
+        Index("transferGroupId"),
+        Index("investmentAssetId"),
+        Index("feeAssetId"),
+        Index("categoryId"),
+        Index(value = ["debtId", "dateMillis"]),
+        Index("dateMillis")
+    ]
 )
 data class TransactionEntity(
     @PrimaryKey val id: String,
@@ -92,7 +100,10 @@ const val CATEGORY_KIND_BOTH = "both"
 const val CATEGORY_KIND_TRANSFER = "transfer"
 
 @Serializable
-@Entity(tableName = "bills")
+@Entity(
+    tableName = "bills",
+    indices = [Index("paymentTransactionId"), Index("paidAccountId"), Index("parentBillId")]
+)
 data class BillEntity(
     @PrimaryKey val id: String,
     val provider: String,
@@ -160,7 +171,10 @@ data class InvestmentContributionEntity(
 )
 
 @Serializable
-@Entity(tableName = "debts")
+@Entity(
+    tableName = "debts",
+    indices = [Index("paymentTransactionId"), Index("paidAccountId")]
+)
 data class DebtEntity(
     @PrimaryKey val id: String,
     val type: String,

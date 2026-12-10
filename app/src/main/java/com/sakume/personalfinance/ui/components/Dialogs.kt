@@ -110,6 +110,7 @@ import com.sakume.personalfinance.ui.theme.CancelBg
 import java.text.NumberFormat
 import java.util.Calendar
 import java.util.Locale
+import com.sakume.personalfinance.data.MoneyFormat
 import com.sakume.personalfinance.ui.theme.SakuSp
 
 private val FieldBg = Color(0xFFFFFFFF)
@@ -117,7 +118,7 @@ private val FieldBg = Color(0xFFFFFFFF)
 fun formatRibuan(digits: String): String {
     if (digits.isEmpty()) return ""
     val n = digits.toLongOrNull() ?: return digits
-    return NumberFormat.getInstance(Locale("id", "ID")).format(n)
+    return MoneyFormat.plain(n)
 }
 
 fun digitsOnly(s: String): String = s.filter { it.isDigit() }
