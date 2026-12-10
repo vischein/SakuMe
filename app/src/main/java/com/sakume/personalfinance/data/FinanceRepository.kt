@@ -505,7 +505,7 @@ class FinanceRepository(private val db: AppDatabase) {
     }
 
     private suspend fun deleteBillInternal(billId: String): Int {
-        val family = dao.billFamily(billId)
+        val family = listOfNotNull(dao.bill(billId))
         if (family.isEmpty()) return 0
 
         family.filter { it.isPaid }.forEach { bill ->

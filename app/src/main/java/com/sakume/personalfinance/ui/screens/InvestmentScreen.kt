@@ -90,17 +90,10 @@ import com.sakume.personalfinance.ui.components.touchTarget
 import com.sakume.personalfinance.ui.theme.GreenDeep
 import com.sakume.personalfinance.ui.theme.Credit
 import androidx.compose.foundation.layout.heightIn
+import com.sakume.personalfinance.ui.components.inkSwitchColors
 
 private val dayNames = listOf(
     "", "Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"
-)
-
-@Composable
-private fun switchColors() = SwitchDefaults.colors(
-    checkedThumbColor = Color.White,
-    checkedTrackColor = Ink,
-    uncheckedThumbColor = Color.White,
-    uncheckedTrackColor = Muted
 )
 
 @Composable
@@ -768,7 +761,7 @@ private fun ScheduleRow(
                 Text("Terakhir ${formatDate(schedule.lastRunMillis)}", color = Muted, fontSize = SakuSp.Caption)
             }
         }
-        Switch(checked = schedule.enabled, onCheckedChange = onToggle, colors = switchColors())
+        Switch(checked = schedule.enabled, onCheckedChange = onToggle, colors = inkSwitchColors())
         Icon(
             Icons.Outlined.Delete,
             contentDescription = "Hapus jadwal",

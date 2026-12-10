@@ -74,6 +74,8 @@ import com.sakume.personalfinance.ui.components.LocalBottomBarInset
 import androidx.compose.foundation.layout.PaddingValues
 import com.sakume.personalfinance.ui.theme.SakuSp
 import androidx.compose.foundation.layout.heightIn
+import com.sakume.personalfinance.ui.components.Chip
+import com.sakume.personalfinance.ui.components.inkSwitchColors
 
 @Composable
 fun SettingsScreen(
@@ -385,12 +387,7 @@ fun SettingsScreen(
 
             item {
                 SettingsSection(icon = Icons.Filled.Lock, title = "Keamanan") {
-                    val switchColors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = Ink,
-                        uncheckedThumbColor = Color.White,
-                        uncheckedTrackColor = Muted
-                    )
+                    val switchColors = inkSwitchColors()
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -643,17 +640,3 @@ private fun SalaryRow(
     }
 }
 
-@Composable
-private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Text(
-        text = label,
-        color = if (selected) Color.White else Ink,
-        fontSize = SakuSp.Label,
-        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-        modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) Ink else Color(0xFFF0F0F3))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp)
-    )
-}

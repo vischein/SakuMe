@@ -195,9 +195,6 @@ interface FinanceDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putBills(items: List<BillEntity>)
 
-    @Query("SELECT * FROM bills WHERE id = :id OR parentBillId = :id ORDER BY installmentIndex ASC")
-    suspend fun billFamily(id: String): List<BillEntity>
-
     @Query("DELETE FROM bills WHERE id = :id")
     suspend fun deleteBill(id: String)
 
