@@ -121,6 +121,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import com.sakume.personalfinance.ui.theme.SakuSp
 
 internal const val HIDDEN_AMOUNT = "Rp******"
 
@@ -129,7 +130,7 @@ fun EmptyHint(text: String) {
     Text(
         text = text,
         color = Muted,
-        fontSize = 14.sp,
+        fontSize = SakuSp.Body,
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
@@ -167,7 +168,7 @@ fun SectionHeader(
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 36.dp)
+            .touchTarget().heightIn(min = 36.dp)
             .clip(RoundedCornerShape(12.dp))
             .then(toggleModifier),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -175,7 +176,7 @@ fun SectionHeader(
     ) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(title, color = Ink, fontSize = SakuSp.Title, fontWeight = FontWeight.Bold)
                 if (toggle != null) {
                     Spacer(Modifier.width(2.dp))
                     Icon(
@@ -196,7 +197,7 @@ fun SectionHeader(
                 Text(
                     text = summary.orEmpty(),
                     color = Muted,
-                    fontSize = 12.sp,
+                    fontSize = SakuSp.Caption,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -206,9 +207,10 @@ fun SectionHeader(
             Text(
                 text = action,
                 color = Muted,
-                fontSize = 13.sp,
+                fontSize = SakuSp.Label,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier
+                    .touchTarget()
                     .clip(RoundedCornerShape(8.dp))
                     .clickable(onClickLabel = "$action $title", onClick = onAction)
                     .padding(start = 10.dp, top = 8.dp, bottom = 8.dp)
@@ -243,8 +245,8 @@ fun StatTile(
         }
         Spacer(Modifier.width(12.dp))
         Column {
-            Text(title, color = Muted, fontSize = 12.sp)
-            Text(value, color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(title, color = Muted, fontSize = SakuSp.Caption)
+            Text(value, color = Ink, fontWeight = FontWeight.Bold, fontSize = SakuSp.BodyLarge)
         }
     }
 }
@@ -369,7 +371,7 @@ fun TransactionRow(
             Text(
                 subtitle,
                 color = Muted,
-                fontSize = 12.sp,
+                fontSize = SakuSp.Caption,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -379,7 +381,7 @@ fun TransactionRow(
             "$sign${if (hideAmount) HIDDEN_AMOUNT else rupiah(t.amount)}",
             fontWeight = FontWeight.Bold,
             color = tint,
-            fontSize = 14.sp,
+            fontSize = SakuSp.Body,
             maxLines = 1,
             softWrap = false
         )
@@ -403,7 +405,7 @@ fun QuickAction(
             Icon(icon, null, tint = iconTint, modifier = Modifier.size(24.dp))
         }
         Spacer(Modifier.height(6.dp))
-        Text(label, color = textColor, fontSize = 12.sp)
+        Text(label, color = textColor, fontSize = SakuSp.Caption)
     }
 }
 
@@ -450,7 +452,7 @@ private fun CountBadge(count: Int, selected: Boolean) {
             .padding(horizontal = 5.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(badgeLabel(count), color = fg, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(badgeLabel(count), color = fg, fontSize = SakuSp.Caption, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -470,7 +472,7 @@ fun SegmentedChips(
     val count = options.size
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
-    val labelStyle = LocalTextStyle.current.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    val labelStyle = LocalTextStyle.current.copy(fontSize = SakuSp.Label, fontWeight = FontWeight.SemiBold)
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val trackWidth = maxWidth
@@ -535,7 +537,7 @@ fun SegmentedChips(
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(SegmentHeight)
+                .touchTarget().height(SegmentHeight)
                 .clip(ChipPill)
                 .background(ChipTrack)
                 .horizontalScroll(scrollState)
@@ -623,7 +625,7 @@ private fun SegmentItem(
             Text(
                 text = label,
                 color = fg,
-                fontSize = 13.sp,
+                fontSize = SakuSp.Label,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
@@ -658,7 +660,7 @@ fun SelectableChip(
     Row(
         modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .heightIn(min = 36.dp)
+            .touchTarget().heightIn(min = 36.dp)
             .clip(ChipPill)
             .background(bg)
             .border(1.dp, border, ChipPill)
@@ -684,7 +686,7 @@ fun SelectableChip(
             
             Text(
                 label,
-                fontSize = 13.sp,
+                fontSize = SakuSp.Label,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 modifier = Modifier.alpha(0f).clearAndSetSemantics { }
@@ -692,7 +694,7 @@ fun SelectableChip(
             Text(
                 label,
                 color = fg,
-                fontSize = 13.sp,
+                fontSize = SakuSp.Label,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -725,7 +727,7 @@ fun ActionChip(
     Row(
         modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .heightIn(min = 38.dp)
+            .touchTarget().heightIn(min = 38.dp)
             .clip(ChipPill)
             .background(bg)
             .border(1.dp, ChipHairline, ChipPill)
@@ -747,7 +749,7 @@ fun ActionChip(
         Text(
             label,
             color = contentColor,
-            fontSize = 13.sp,
+            fontSize = SakuSp.Label,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -785,7 +787,7 @@ fun MetricChip(
             Text(
                 title,
                 color = Color.White.copy(alpha = 0.7f),
-                fontSize = 12.sp,
+                fontSize = SakuSp.Caption,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -796,7 +798,7 @@ fun MetricChip(
             value,
             color = Color.White,
             fontWeight = FontWeight.Bold,
-            fontSize = 15.sp,
+            fontSize = SakuSp.BodyLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

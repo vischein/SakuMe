@@ -58,6 +58,8 @@ import com.sakume.personalfinance.ui.theme.Red
 import com.sakume.personalfinance.ui.theme.RedSoft
 import com.sakume.personalfinance.ui.transactionAccountLabel
 import com.sakume.personalfinance.ui.components.LocalBottomBarInset
+import com.sakume.personalfinance.ui.theme.SakuSp
+import com.sakume.personalfinance.ui.theme.Credit
 
 private enum class HistoryKind { TOPUP, WITHDRAW, FEE }
 
@@ -131,13 +133,13 @@ fun InvestmentDetailScreen(
             Column(Modifier.weight(1f)) {
                 Text(
                     asset.name,
-                    fontSize = 20.sp,
+                    fontSize = SakuSp.TitleLarge,
                     fontWeight = FontWeight.Bold,
                     color = Ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text("Riwayat setor & tarik", color = Muted, fontSize = 12.sp)
+                Text("Riwayat setor & tarik", color = Muted, fontSize = SakuSp.Caption)
             }
         }
 
@@ -149,15 +151,15 @@ fun InvestmentDetailScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(Modifier.padding(16.dp)) {
-                Text("Nilai aset", color = Muted, fontSize = 12.sp)
+                Text("Nilai aset", color = Muted, fontSize = SakuSp.Caption)
                 Text(
                     rupiah(asset.value),
                     color = Ink,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 24.sp
+                    fontSize = SakuSp.HeadlineLarge
                 )
                 Spacer(Modifier.height(2.dp))
-                Text("Saldo tersedia ${rupiah(available)}", color = Muted, fontSize = 12.sp)
+                Text("Saldo tersedia ${rupiah(available)}", color = Muted, fontSize = SakuSp.Caption)
                 Spacer(Modifier.height(14.dp))
                 Row(
                     Modifier.fillMaxWidth(),
@@ -171,7 +173,7 @@ fun InvestmentDetailScreen(
                     Text(
                         "Total biaya admin ${rupiah(totalFees)}",
                         color = Muted,
-                        fontSize = 11.sp
+                        fontSize = SakuSp.Caption
                     )
                 }
             }
@@ -210,11 +212,11 @@ private fun SummaryTile(label: String, value: Long, modifier: Modifier = Modifie
             .background(Paper)
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
-        Text(label, color = Muted, fontSize = 11.sp)
+        Text(label, color = Muted, fontSize = SakuSp.Caption)
         Text(
             rupiah(value),
             color = Ink,
-            fontSize = 14.sp,
+            fontSize = SakuSp.Body,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -232,7 +234,7 @@ private fun HistoryRow(item: AssetHistory, accounts: List<AccountEntity>) {
     val tint = when (item.kind) {
         HistoryKind.TOPUP -> Green
         HistoryKind.WITHDRAW -> Red
-        HistoryKind.FEE -> Gold
+        HistoryKind.FEE -> Credit
     }
     val soft = when (item.kind) {
         HistoryKind.TOPUP -> GreenSoft
@@ -266,11 +268,11 @@ private fun HistoryRow(item: AssetHistory, accounts: List<AccountEntity>) {
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(label, fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 14.sp)
+            Text(label, fontWeight = FontWeight.SemiBold, color = Ink, fontSize = SakuSp.Body)
             Text(
                 "${transactionAccountLabel(item.tx, accounts)} · ${formatDate(item.tx.dateMillis)}",
                 color = Muted,
-                fontSize = 11.sp,
+                fontSize = SakuSp.Caption,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -278,7 +280,7 @@ private fun HistoryRow(item: AssetHistory, accounts: List<AccountEntity>) {
                 Text(
                     item.tx.note,
                     color = Muted,
-                    fontSize = 11.sp,
+                    fontSize = SakuSp.Caption,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -288,7 +290,7 @@ private fun HistoryRow(item: AssetHistory, accounts: List<AccountEntity>) {
             "$sign${rupiah(item.tx.amount)}",
             fontWeight = FontWeight.Bold,
             color = tint,
-            fontSize = 14.sp
+            fontSize = SakuSp.Body
         )
     }
 }

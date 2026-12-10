@@ -62,6 +62,9 @@ import com.sakume.personalfinance.ui.theme.Paper
 import com.sakume.personalfinance.ui.theme.Red
 import com.sakume.personalfinance.ui.components.LocalBottomBarInset
 import androidx.compose.foundation.layout.PaddingValues
+import com.sakume.personalfinance.ui.theme.SakuSp
+import com.sakume.personalfinance.ui.components.touchTarget
+import androidx.compose.foundation.layout.heightIn
 
 private fun kindLabel(kind: String) = when (kind) {
     CATEGORY_KIND_EXPENSE -> "Pengeluaran"
@@ -88,7 +91,7 @@ fun CategoriesScreen(
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali", tint = Ink)
             }
-            Text("Kategori", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+            Text("Kategori", fontSize = SakuSp.Headline, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
             IconButton(onClick = { adding = true }) {
                 Icon(Icons.Filled.Add, contentDescription = "Tambah kategori", tint = Ink)
             }
@@ -96,7 +99,7 @@ fun CategoriesScreen(
         Text(
             "Kategori bertanda gembok adalah kategori sistem: dipakai otomatis oleh tagihan, investasi, utang, dan transfer, " +
                 "jadi tidak bisa dihapus atau diganti namanya.",
-            color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp)
+            color = Muted, fontSize = SakuSp.Caption, modifier = Modifier.padding(bottom = 10.dp)
         )
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -121,10 +124,10 @@ fun CategoriesScreen(
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(c.name, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        Text(c.name, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = SakuSp.BodyLarge)
                         Text(
                             "${kindLabel(c.kind)} · ${usage[c.id] ?: 0} transaksi",
-                            color = Muted, fontSize = 12.sp
+                            color = Muted, fontSize = SakuSp.Caption
                         )
                     }
                     if (c.isSystem) {
@@ -182,7 +185,7 @@ private fun CategoryEditSheet(
         ) {
             Text(
                 if (existing == null) "Kategori baru" else "Ubah kategori",
-                fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Ink
+                fontWeight = FontWeight.Bold, fontSize = SakuSp.TitleLarge, color = Ink
             )
             TextField(
                 value = name,
@@ -202,13 +205,13 @@ private fun CategoryEditSheet(
                 )
             )
             if (existing == null) {
-                Text("Jenis", color = Muted, fontSize = 12.sp)
+                Text("Jenis", color = Muted, fontSize = SakuSp.Caption)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(CATEGORY_KIND_EXPENSE, CATEGORY_KIND_INCOME).forEach { k ->
                         Text(
                             kindLabel(k),
                             color = if (kind == k) Color.White else Ink,
-                            fontSize = 13.sp,
+                            fontSize = SakuSp.Label,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(20.dp))
                                 .background(if (kind == k) Ink else Color.White)
@@ -219,12 +222,12 @@ private fun CategoryEditSheet(
                 }
             }
             if (!system) {
-                Text("Ikon", color = Muted, fontSize = 12.sp)
+                Text("Ikon", color = Muted, fontSize = SakuSp.Caption)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PICKABLE_CATEGORY_ICONS.forEach { key ->
                         Box(
                             Modifier
-                                .size(40.dp)
+                                .touchTarget().size(40.dp)
                                 .clip(CircleShape)
                                 .background(if (icon == key) Ink else Color.White)
                                 .clickable { icon = key },
@@ -235,12 +238,12 @@ private fun CategoryEditSheet(
                     }
                 }
             }
-            Text("Warna", color = Muted, fontSize = 12.sp)
+            Text("Warna", color = Muted, fontSize = SakuSp.Caption)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 CATEGORY_PALETTE.forEach { c ->
                     Box(
                         Modifier
-                            .size(32.dp)
+                            .touchTarget().size(32.dp)
                             .clip(CircleShape)
                             .background(Color(c))
                             .border(if (color == c) 3.dp else 0.dp, Ink, CircleShape)
@@ -253,18 +256,18 @@ private fun CategoryEditSheet(
                 Text(
                     if (usageCount > 0) "$usageCount transaksi akan dipindahkan ke kategori Lainnya. Lanjutkan hapus?"
                     else "Hapus kategori ini?",
-                    color = Ink, fontSize = 13.sp
+                    color = Ink, fontSize = SakuSp.Label
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
                         onClick = { confirmDelete = false },
-                        modifier = Modifier.weight(1f).height(48.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Ink)
                     ) { Text("Batal") }
                     Button(
                         onClick = onDelete,
-                        modifier = Modifier.weight(1f).height(48.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Red, contentColor = Color.White)
                     ) { Text("Hapus") }
@@ -274,7 +277,7 @@ private fun CategoryEditSheet(
                     if (existing != null && !system) {
                         Button(
                             onClick = { confirmDelete = true },
-                            modifier = Modifier.weight(1f).height(48.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Red)
                         ) { Text("Hapus") }
@@ -282,7 +285,7 @@ private fun CategoryEditSheet(
                     Button(
                         onClick = { onSave(name, kind, icon, color) },
                         enabled = name.isNotBlank(),
-                        modifier = Modifier.weight(1f).height(48.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Ink)
                     ) { Text("Simpan") }

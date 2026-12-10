@@ -147,12 +147,16 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import com.sakume.personalfinance.ui.components.LocalBottomBarInset
+import com.sakume.personalfinance.ui.theme.SakuSp
+import com.sakume.personalfinance.ui.components.touchTarget
+import com.sakume.personalfinance.ui.theme.RedOnDark
 
 private const val HIDDEN_MONEY = "Rp******"
 private val ScreenPad = 16.dp
 private val CardRadius = 20.dp
 private val HeroRadius = 28.dp
 private val CollapsedBarHeight = 60.dp
+private const val MIN_TEXT_SP = 12f
 private val Hairline = Ink.copy(alpha = 0.08f)
 
 
@@ -460,7 +464,7 @@ fun HomeScreen(
                                 value = piutangTotal,
                                 footnote = "$piutangCount belum lunas",
                                 icon = Icons.Filled.CallReceived,
-                                iconTint = Gold,
+                                iconTint = Credit,
                                 hidden = hideBalance,
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                                 onClick = { onAction("more:piutang") }
@@ -547,7 +551,8 @@ private fun FitText(
     weight: FontWeight = FontWeight.Bold,
     align: TextAlign = TextAlign.Start
 ) {
-    var size by remember(text, baseSize) { mutableFloatStateOf(baseSize) }
+    val floor = minSize.coerceAtLeast(MIN_TEXT_SP)
+    var size by remember(text, baseSize) { mutableFloatStateOf(baseSize.coerceAtLeast(floor)) }
     Text(
         text = text,
         color = color,
@@ -559,8 +564,8 @@ private fun FitText(
         textAlign = align,
         modifier = modifier.fillMaxWidth(),
         onTextLayout = { result ->
-            if (result.didOverflowWidth && size > minSize) {
-                size = (size - 1f).coerceAtLeast(minSize)
+            if (result.didOverflowWidth && size > floor) {
+                size = (size - 1f).coerceAtLeast(floor)
             }
         }
     )
@@ -591,7 +596,7 @@ private fun EmptyLine(text: String) {
     Text(
         text = text,
         color = Muted,
-        fontSize = 14.sp,
+        fontSize = SakuSp.Body,
         modifier = Modifier
             .fillMaxWidth()
             .card()
@@ -641,14 +646,14 @@ private fun TopBlock(
             Text(
                 "SakuMe",
                 color = Color.White,
-                fontSize = 28.sp,
+                fontSize = SakuSp.DisplayMedium,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 modifier = Modifier.weight(1f)
             )
             Box(
                 Modifier
-                    .size(40.dp)
+                    .touchTarget().size(40.dp)
                     .pressable(
                         description = "Pengaturan",
                         onClickLabel = "Buka pengaturan",
@@ -668,7 +673,7 @@ private fun TopBlock(
             }
         }
         Spacer(Modifier.height(16.dp))
-        Text("Total saldo", color = Color.White.copy(alpha = 0.65f), fontSize = 13.sp, maxLines = 1)
+        Text("Total saldo", color = Color.White.copy(alpha = 0.65f), fontSize = SakuSp.Label, maxLines = 1)
         Spacer(Modifier.height(2.dp))
         Box(
             Modifier
@@ -693,13 +698,13 @@ private fun TopBlock(
         }
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Netto bulan ini", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1)
+            Text("Netto bulan ini", color = Color.White.copy(alpha = 0.6f), fontSize = SakuSp.Label, maxLines = 1)
             Spacer(Modifier.width(8.dp))
             Crossfade(targetState = netText, animationSpec = tween(250), label = "nettoCrossfade") { t ->
                 Text(
                     t,
-                    color = if (net >= 0) Green else Red,
-                    fontSize = 13.sp,
+                    color = if (net >= 0) Green else RedOnDark,
+                    fontSize = SakuSp.Label,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -709,12 +714,12 @@ private fun TopBlock(
         if (showSaved) {
             Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Ditabung/diinvestasikan", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1)
+                Text("Ditabung/diinvestasikan", color = Color.White.copy(alpha = 0.6f), fontSize = SakuSp.Label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(8.dp))
                 Text(
                     if (hidden) HIDDEN_MONEY else (if (savedNet >= 0) "" else "−") + rupiah(abs(savedNet)),
                     color = Color.White,
-                    fontSize = 13.sp,
+                    fontSize = SakuSp.Label,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -724,12 +729,12 @@ private fun TopBlock(
         if (creditOwed > 0L) {
             Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Termasuk kewajiban kredit", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1)
+                Text("Termasuk kewajiban kredit", color = Color.White.copy(alpha = 0.6f), fontSize = SakuSp.Label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(8.dp))
                 Text(
                     if (hidden) HIDDEN_MONEY else "-" + rupiah(creditOwed),
                     color = Gold,
-                    fontSize = 13.sp,
+                    fontSize = SakuSp.Label,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -742,6 +747,7 @@ private fun TopBlock(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
                 .background(Color.White.copy(alpha = 0.07f))
+                .height(IntrinsicSize.Min)
                 .padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -758,7 +764,7 @@ private fun TopBlock(
                 label = "Keluar",
                 value = moneyText(hidden, moneyOut),
                 icon = Icons.Filled.NorthEast,
-                iconTint = Red,
+                iconTint = RedOnDark,
                 modifier = Modifier.weight(1f),
                 onClick = { onAction("history:expense") }
             )
@@ -799,7 +805,7 @@ private fun StatDivider() {
     Box(
         Modifier
             .width(0.5.dp)
-            .height(34.dp)
+            .fillMaxHeight()
             .background(Color.White.copy(alpha = 0.14f))
     )
 }
@@ -827,7 +833,7 @@ private fun StatCell(
             Text(
                 label,
                 color = Color.White.copy(alpha = 0.65f),
-                fontSize = 12.sp,
+                fontSize = SakuSp.Caption,
                 maxLines = 1,
                 modifier = Modifier.weight(1f)
             )
@@ -857,7 +863,7 @@ private fun ActionPill(
     val fg = if (primary) Ink else Color.White
     Row(
         modifier
-            .height(46.dp)
+            .heightIn(min = 48.dp)
             .pressable(description = description, onClickLabel = description, pressedScale = 0.96f, onClick = onClick)
             .clip(CircleShape)
             .background(if (primary) Color.White else Color.White.copy(alpha = 0.10f))
@@ -867,7 +873,7 @@ private fun ActionPill(
     ) {
         Icon(icon, null, tint = fg, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(6.dp))
-        Text(label, color = fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(label, color = fg, fontSize = SakuSp.Body, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -887,7 +893,7 @@ private fun CollapsedBar(
             .clip(RoundedCornerShape(bottomStart = CardRadius, bottomEnd = CardRadius))
             .background(Ink)
             .padding(top = topInset)
-            .height(CollapsedBarHeight)
+            .heightIn(min = CollapsedBarHeight)
             .padding(start = 22.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -896,16 +902,16 @@ private fun CollapsedBar(
                 .weight(1f)
                 .clickable(onClickLabel = toggleLabel, role = Role.Button, onClick = onToggleHidden)
         ) {
-            Text("Total saldo", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, maxLines = 1)
+            Text("Total saldo", color = Color.White.copy(alpha = 0.6f), fontSize = SakuSp.Caption, maxLines = 1)
             MoneyText(hidden, total, baseSize = 20f, minSize = 12f, color = Color.White)
         }
         Spacer(Modifier.width(8.dp))
         Box(
             Modifier
-                .size(36.dp)
+                .touchTarget().size(36.dp)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.08f))
-                .clickable(onClickLabel = "Kembali ke atas", role = Role.Button, onClick = onScrollTop),
+                .clickable(role = Role.Button, onClick = onScrollTop),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -962,14 +968,14 @@ private fun AttentionBanner(
                 title,
                 color = Ink,
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
-                maxLines = 1,
+                fontSize = SakuSp.Body,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 detail,
                 color = Muted,
-                fontSize = 12.sp,
+                fontSize = SakuSp.Caption,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1035,7 +1041,7 @@ private fun AccountChip(
             Text(
                 accountTypeLabel(a.type),
                 color = if (a.isCredit) Credit else Ink.copy(alpha = 0.7f),
-                fontSize = 11.sp,
+                fontSize = SakuSp.Caption,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1051,7 +1057,7 @@ private fun AccountChip(
             a.name,
             color = Muted,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 14.sp,
+            fontSize = SakuSp.Body,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -1062,7 +1068,7 @@ private fun AccountChip(
             Text(
                 if (hidden) "Sisa limit $HIDDEN_MONEY" else "Sisa limit ${rupiah(left)}",
                 color = Muted,
-                fontSize = 11.sp,
+                fontSize = SakuSp.Caption,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1086,14 +1092,14 @@ private fun BillsCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Total belum dibayar", color = Muted, fontSize = 12.sp, maxLines = 1)
+                Text("Total belum dibayar", color = Muted, fontSize = SakuSp.Caption, maxLines = 1)
                 MoneyText(hidden, totalAmount, baseSize = 22f, minSize = 12f, color = Ink)
             }
             Spacer(Modifier.width(12.dp))
             Text(
                 "$totalCount tagihan",
                 color = Ink,
-                fontSize = 12.sp,
+                fontSize = SakuSp.Caption,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 modifier = Modifier
@@ -1156,7 +1162,7 @@ private fun BillRow(g: BillGroup, hidden: Boolean, onClick: () -> Unit) {
             Text(
                 "${g.count} tagihan · ${g.monthText}",
                 color = Muted,
-                fontSize = 12.sp,
+                fontSize = SakuSp.Caption,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1167,7 +1173,7 @@ private fun BillRow(g: BillGroup, hidden: Boolean, onClick: () -> Unit) {
                 moneyText(hidden, g.total),
                 fontWeight = FontWeight.Bold,
                 color = Ink,
-                fontSize = 15.sp,
+                fontSize = SakuSp.BodyLarge,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
@@ -1176,7 +1182,7 @@ private fun BillRow(g: BillGroup, hidden: Boolean, onClick: () -> Unit) {
             Text(
                 g.dueText,
                 color = pillFg,
-                fontSize = 11.sp,
+                fontSize = SakuSp.Caption,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1243,11 +1249,11 @@ private fun MiniTile(
             Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(19.dp))
         }
         Spacer(Modifier.height(12.dp))
-        Text(title, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, color = Muted, fontSize = SakuSp.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(2.dp))
         MoneyText(hidden, value, baseSize = 18f, minSize = 11f, color = Ink)
         Spacer(Modifier.height(4.dp))
-        Text(footnote, color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(footnote, color = Muted, fontSize = SakuSp.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (progress != null) {
             Spacer(Modifier.height(8.dp))
             val animated by animateFloatAsState(
@@ -1328,7 +1334,7 @@ private fun HomeSection(
                     ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(title, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(title, color = Ink, fontSize = SakuSp.Title, fontWeight = FontWeight.Bold, maxLines = 1)
                 Spacer(Modifier.width(2.dp))
                 Icon(
                     Icons.Filled.ChevronRight,
@@ -1343,7 +1349,7 @@ private fun HomeSection(
                 Text(
                     action,
                     color = Ink.copy(alpha = 0.6f),
-                    fontSize = 13.sp,
+                    fontSize = SakuSp.Label,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     modifier = Modifier
@@ -1361,7 +1367,7 @@ private fun HomeSection(
             Text(
                 summary.orEmpty(),
                 color = Muted,
-                fontSize = 12.sp,
+                fontSize = SakuSp.Caption,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = ScreenPad)

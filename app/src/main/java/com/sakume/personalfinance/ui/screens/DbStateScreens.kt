@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.sp
 import com.sakume.personalfinance.ui.theme.Ink
 import com.sakume.personalfinance.ui.theme.Muted
 import com.sakume.personalfinance.ui.theme.Paper
+import com.sakume.personalfinance.ui.theme.SakuSp
+import androidx.compose.foundation.layout.heightIn
 
 /** Ditampilkan selama database dibuka/dimigrasi di background. */
 @Composable
@@ -45,11 +47,11 @@ fun DbLoadingScreen() {
     ) {
         CircularProgressIndicator(color = Ink, modifier = Modifier.size(36.dp))
         Spacer(Modifier.height(20.dp))
-        Text("Membuka data…", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text("Membuka data…", color = Ink, fontSize = SakuSp.BodyLarge, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
         Text(
             "Setelah update, langkah ini bisa memakan waktu beberapa saat.",
-            color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center
+            color = Muted, fontSize = SakuSp.Caption, textAlign = TextAlign.Center
         )
     }
 }
@@ -67,20 +69,20 @@ fun DbErrorScreen(message: String, onRetry: () -> Unit, onClose: () -> Unit) {
             .padding(28.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        Text("Data tidak bisa dibuka", color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("Data tidak bisa dibuka", color = Ink, fontSize = SakuSp.Headline, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
-        Text(message, color = Ink, fontSize = 14.sp)
+        Text(message, color = Ink, fontSize = SakuSp.Body)
         Spacer(Modifier.height(24.dp))
         Button(
             onClick = onRetry,
-            modifier = Modifier.fillMaxWidth().height(48.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Ink)
         ) { Text("Coba lagi") }
         Spacer(Modifier.height(10.dp))
         OutlinedButton(
             onClick = onClose,
-            modifier = Modifier.fillMaxWidth().height(48.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             shape = RoundedCornerShape(12.dp)
         ) { Text("Tutup aplikasi", color = Ink) }
     }

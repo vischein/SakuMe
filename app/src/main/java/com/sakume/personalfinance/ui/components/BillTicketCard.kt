@@ -57,10 +57,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import com.sakume.personalfinance.ui.theme.CardBg
 import com.sakume.personalfinance.ui.theme.Ink
 import com.sakume.personalfinance.ui.theme.Muted
 import com.sakume.personalfinance.ui.theme.Red
+import com.sakume.personalfinance.ui.theme.SakuSp
+import com.sakume.personalfinance.ui.theme.ensureContrast
 
 private val TicketCorner = 22.dp
 private val NotchRadius = 8.dp
@@ -164,17 +171,17 @@ fun BillTicketCard(
                 Text(
                     subtitle,
                     color = Ink,
-                    fontSize = 17.sp,
+                    fontSize = SakuSp.BodyLarge,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(8.dp))
                 if (selecting) {
-                    TicketSelectCheck(selected)
+                    TicketSelectCheck(selected = selected, label = subtitle, onToggle = { onClick?.invoke() })
                 } else {
-                    Column(horizontalAlignment = Alignment.End) {
+                    Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(max = 172.dp)) {
                         if (!dueDateText.isNullOrBlank()) {
                             DueText(dueDateText, overdue)
                             Spacer(Modifier.height(3.dp))
@@ -190,7 +197,7 @@ fun BillTicketCard(
                     Text(
                         "Cicilan ke-$installmentIndex dari $installmentTenor",
                         color = Ink,
-                        fontSize = 12.sp,
+                        fontSize = SakuSp.Caption,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -200,7 +207,7 @@ fun BillTicketCard(
                     Text(
                         "$installmentIndex/$installmentTenor",
                         color = Muted,
-                        fontSize = 10.sp,
+                        fontSize = SakuSp.Caption,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         modifier =
@@ -235,13 +242,13 @@ fun BillTicketCard(
                 Text(
                     amountLabel,
                     color = Muted,
-                    fontSize = 11.sp,
+                    fontSize = SakuSp.Caption,
                     maxLines = 1,
                 )
                 Text(
                     amountText,
                     color = if (overdue) Red else Ink,
-                    fontSize = 19.sp,
+                    fontSize = SakuSp.Title,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     softWrap = false,
@@ -269,14 +276,15 @@ private fun DayPill(
             .padding(horizontal = 7.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Outlined.Timer, contentDescription = null, tint = tone, modifier = Modifier.size(10.dp))
+        Icon(Icons.Outlined.Timer, contentDescription = null, tint = tone.ensureContrast(CardBg), modifier = Modifier.size(12.dp))
         Spacer(Modifier.width(4.dp))
         Text(
             label,
-            color = tone,
-            fontSize = 9.sp,
+            color = tone.ensureContrast(CardBg),
+            fontSize = SakuSp.Caption,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -288,14 +296,15 @@ private fun DueText(
 ) {
     val fg = if (overdue) Red else Muted
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Outlined.CalendarMonth, contentDescription = null, tint = fg, modifier = Modifier.size(10.dp))
+        Icon(Icons.Outlined.CalendarMonth, contentDescription = null, tint = fg, modifier = Modifier.size(12.dp))
         Spacer(Modifier.width(3.dp))
         Text(
             "Jatuh tempo: $dateText",
             color = fg,
-            fontSize = 9.sp,
+            fontSize = SakuSp.Caption,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -310,6 +319,7 @@ private fun ActionButton(
     val brush = Brush.horizontalGradient(listOf(tone, lerp(tone, Color.White, 0.18f)))
     Row(
         Modifier
+            .touchTarget()
             .shadow(
                 elevation = 6.dp,
                 shape = CircleShape,
@@ -324,7 +334,7 @@ private fun ActionButton(
     ) {
         Icon(Icons.Filled.Payments, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
         Spacer(Modifier.width(6.dp))
-        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(label, color = Color.White, fontSize = SakuSp.Label, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -374,17 +384,24 @@ private fun TicketProgressBar(
 }
 
 @Composable
-private fun TicketSelectCheck(selected: Boolean) {
+private fun TicketSelectCheck(
+    selected: Boolean,
+    label: String,
+    onToggle: () -> Unit,
+) {
     Box(
         Modifier
+            .touchTarget()
             .size(22.dp)
             .clip(CircleShape)
             .background(if (selected) Ink else Color.Transparent)
-            .border(1.5.dp, if (selected) Ink else Ink.copy(alpha = 0.25f), CircleShape),
+            .border(1.5.dp, if (selected) Ink else Ink.copy(alpha = 0.25f), CircleShape)
+            .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onToggle() })
+            .semantics { contentDescription = "Pilih tagihan $label" },
         contentAlignment = Alignment.Center,
     ) {
         if (selected) {
-            Icon(Icons.Filled.Check, contentDescription = "Terpilih", tint = Color.White, modifier = Modifier.size(13.dp))
+            Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
         }
     }
 }

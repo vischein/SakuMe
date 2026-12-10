@@ -131,6 +131,9 @@ import com.sakume.personalfinance.ui.theme.RedSoft
 import com.sakume.personalfinance.ui.transactionAccountLabel
 import java.util.Calendar
 import com.sakume.personalfinance.ui.components.LocalBottomBarInset
+import com.sakume.personalfinance.ui.theme.SakuSp
+import com.sakume.personalfinance.ui.components.touchTarget
+import com.sakume.personalfinance.ui.theme.GreenDeep
 
 data class HistoryFilter(
     val type: String? = null,
@@ -611,11 +614,11 @@ fun TransactionHistoryScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("$count dipilih", color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("$count dipilih", color = Ink, fontWeight = FontWeight.Bold, fontSize = SakuSp.BodyLarge)
                     Text(
                         if (count == 0) "Pilih transaksi yang ingin dihapus" else "Siap dihapus",
                         color = Muted,
-                        fontSize = 12.sp,
+                        fontSize = SakuSp.Caption,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -648,18 +651,18 @@ fun TransactionHistoryScreen(
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             ) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp)) {
-                    Text(detail.note.ifBlank { categoriesById[detail.categoryId]?.name ?: detail.category }, color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Text(if (detail.type == "income") "Pemasukan" else if (detail.type == "expense") "Pengeluaran" else "Transfer", color = Muted, fontSize = 13.sp)
+                    Text(detail.note.ifBlank { categoriesById[detail.categoryId]?.name ?: detail.category }, color = Ink, fontSize = SakuSp.TitleLarge, fontWeight = FontWeight.Bold)
+                    Text(if (detail.type == "income") "Pemasukan" else if (detail.type == "expense") "Pengeluaran" else "Transfer", color = Muted, fontSize = SakuSp.Label)
                     Spacer(Modifier.height(10.dp))
-                    Text(rupiah(detail.amount), color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    Text("${formatDate(detail.dateMillis)} · ${formatTime(detail.dateMillis)}", color = Muted, fontSize = 13.sp)
-                    Text("Rekening: ${accounts.firstOrNull { it.id == detail.accountId }?.name ?: "Tidak diketahui"}", color = Muted, fontSize = 13.sp)
+                    Text(rupiah(detail.amount), color = Ink, fontSize = SakuSp.HeadlineLarge, fontWeight = FontWeight.Bold)
+                    Text("${formatDate(detail.dateMillis)} · ${formatTime(detail.dateMillis)}", color = Muted, fontSize = SakuSp.Label)
+                    Text("Rekening: ${accounts.firstOrNull { it.id == detail.accountId }?.name ?: "Tidak diketahui"}", color = Muted, fontSize = SakuSp.Label)
                     if (linked) {
                         Spacer(Modifier.height(12.dp))
                         Text(
                             "Transaksi ini terhubung dengan fitur lain dan tidak dapat diedit atau dihapus dari riwayat. Buka layar asalnya untuk mengubah transaksi.",
                             color = Muted,
-                            fontSize = 13.sp
+                            fontSize = SakuSp.Label
                         )
                     }
                     Spacer(Modifier.height(18.dp))
@@ -708,7 +711,7 @@ private fun HistoryHeader(
             Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                 Text(
                     if (selecting) "$selectedCount dipilih" else title,
-                    fontSize = 19.sp,
+                    fontSize = SakuSp.Title,
                     fontWeight = FontWeight.Bold,
                     color = Ink,
                     maxLines = 1,
@@ -718,7 +721,7 @@ private fun HistoryHeader(
                 Text(
                     subtitle,
                     color = Muted,
-                    fontSize = 12.sp,
+                    fontSize = SakuSp.Caption,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -782,7 +785,7 @@ private fun SearchField(
     Row(
         modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .heightIn(min = 44.dp)
             .clip(RoundedCornerShape(50))
             .background(CardBg)
             .border(1.dp, Ink.copy(alpha = 0.09f), RoundedCornerShape(50))
@@ -793,13 +796,13 @@ private fun SearchField(
         Spacer(Modifier.width(8.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (query.isEmpty()) {
-                Text("Cari catatan, kategori, rekening", color = Muted, fontSize = 14.sp, maxLines = 1)
+                Text("Cari catatan, kategori, rekening", color = Muted, fontSize = SakuSp.Body, maxLines = 1)
             }
             BasicTextField(
                 value = query,
                 onValueChange = onQueryChange,
                 singleLine = true,
-                textStyle = TextStyle(color = Ink, fontSize = 14.sp),
+                textStyle = TextStyle(color = Ink, fontSize = SakuSp.Body),
                 cursorBrush = SolidColor(Ink),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
@@ -809,10 +812,10 @@ private fun SearchField(
         if (query.isNotEmpty()) {
             Box(
                 Modifier
-                    .size(24.dp)
+                    .touchTarget().size(24.dp)
                     .clip(CircleShape)
                     .background(Ink.copy(alpha = 0.08f))
-                    .clickable(onClickLabel = "Hapus kata kunci", role = Role.Button) { onQueryChange("") },
+                    .clickable(role = Role.Button) { onQueryChange("") },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Filled.Close, contentDescription = "Hapus kata kunci", tint = Muted, modifier = Modifier.size(14.dp))
@@ -850,7 +853,7 @@ private fun SummaryCard(income: Long, expense: Long, modifier: Modifier = Modifi
                 Text(
                     text = "Arus kas bersih (Netto)",
                     color = Muted,
-                    fontSize = 12.sp,
+                    fontSize = SakuSp.Caption,
                     fontWeight = FontWeight.Medium
                 )
                 Spacer(Modifier.height(2.dp))
@@ -858,7 +861,7 @@ private fun SummaryCard(income: Long, expense: Long, modifier: Modifier = Modifi
                     Text(
                         text = signedRupiah(v),
                         color = netColor(v),
-                        fontSize = 21.sp,
+                        fontSize = SakuSp.TitleLarge,
                         fontWeight = FontWeight.ExtraBold,
                         style = TextStyle(fontFeatureSettings = "tnum"),
                         maxLines = 1,
@@ -882,7 +885,7 @@ private fun SummaryCard(income: Long, expense: Long, modifier: Modifier = Modifi
                     Text(
                         text = badgeLabel,
                         color = badgeText,
-                        fontSize = 11.sp,
+                        fontSize = SakuSp.Caption,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -933,7 +936,7 @@ private fun SummaryCard(income: Long, expense: Long, modifier: Modifier = Modifi
             FlowColumnItem(
                 label = "Masuk",
                 value = income,
-                tint = Green,
+                tint = GreenDeep,
                 soft = GreenSoft,
                 icon = Icons.Filled.SouthWest,
                 modifier = Modifier.weight(1f)
@@ -986,7 +989,7 @@ private fun FlowColumnItem(
             Text(
                 text = label,
                 color = Muted,
-                fontSize = 11.5.sp,
+                fontSize = SakuSp.Caption,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1
             )
@@ -994,7 +997,7 @@ private fun FlowColumnItem(
                 Text(
                     text = rupiah(v),
                     color = Ink,
-                    fontSize = 14.sp,
+                    fontSize = SakuSp.Body,
                     fontWeight = FontWeight.Bold,
                     style = TextStyle(fontFeatureSettings = "tnum"),
                     maxLines = 1,
@@ -1057,7 +1060,7 @@ private fun DayHeader(
         Text(
             group.label,
             color = Ink,
-            fontSize = 13.sp,
+            fontSize = SakuSp.Label,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1068,7 +1071,7 @@ private fun DayHeader(
             Text(
                 signedRupiah(group.net),
                 color = netColor(group.net),
-                fontSize = 12.sp,
+                fontSize = SakuSp.Caption,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1
             )
@@ -1097,7 +1100,7 @@ private fun HistoryEmptyState(noData: Boolean, canReset: Boolean, onReset: () ->
         Text(
             if (noData) "Belum ada transaksi" else "Tidak ada hasil untuk filter ini",
             color = Ink,
-            fontSize = 16.sp,
+            fontSize = SakuSp.BodyLarge,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center
         )
@@ -1106,7 +1109,7 @@ private fun HistoryEmptyState(noData: Boolean, canReset: Boolean, onReset: () ->
             if (noData) "Transaksi yang kamu catat akan muncul di sini."
             else "Coba ubah periode, tipe, atau kata kunci pencarian.",
             color = Muted,
-            fontSize = 13.sp,
+            fontSize = SakuSp.Label,
             textAlign = TextAlign.Center
         )
         if (!noData && canReset) {
@@ -1129,7 +1132,7 @@ private fun ActiveFilterChip(label: String, onClear: () -> Unit) {
         Text(
             label,
             color = Color.White,
-            fontSize = 13.sp,
+            fontSize = SakuSp.Label,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1138,10 +1141,10 @@ private fun ActiveFilterChip(label: String, onClear: () -> Unit) {
         Spacer(Modifier.width(6.dp))
         Box(
             Modifier
-                .size(28.dp)
+                .touchTarget().size(28.dp)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.16f))
-                .clickable(onClickLabel = "Hapus filter", role = Role.Button, onClick = onClear),
+                .clickable(role = Role.Button, onClick = onClear),
             contentAlignment = Alignment.Center
         ) {
             Icon(Icons.Filled.Close, contentDescription = "Hapus filter", tint = Color.White, modifier = Modifier.size(16.dp))

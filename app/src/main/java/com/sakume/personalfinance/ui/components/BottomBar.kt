@@ -119,7 +119,7 @@ fun SakuMeBottomBar(
     val navItems =
         listOf(
             BottomNavItem("Home", "Home", Icons.Filled.Home, Icons.Outlined.Home),
-            BottomNavItem("Analisis", "Analisis", Icons.Filled.Insights, Icons.Outlined.Insights),
+            BottomNavItem("Analisis", "Insight", Icons.Filled.Insights, Icons.Outlined.Insights),
             BottomNavItem(
                 key = "Bills",
                 label = "Bills",
@@ -127,15 +127,9 @@ fun SakuMeBottomBar(
                 outlined = Icons.AutoMirrored.Outlined.ReceiptLong,
             ),
             when (investSegment) {
-                0 -> BottomNavItem("Invest", "Tabungan", Icons.Filled.Savings, Icons.Outlined.Savings)
-                1 ->
-                    BottomNavItem(
-                        "Invest",
-                        "Investasi",
-                        Icons.AutoMirrored.Filled.TrendingUp,
-                        Icons.AutoMirrored.Outlined.TrendingUp,
-                    )
-                else -> BottomNavItem("Invest", "Piutang", Icons.Filled.SwapVert, Icons.Outlined.SwapVert)
+                0 -> BottomNavItem("Invest", "Goals", Icons.Filled.Savings, Icons.Outlined.Savings)
+                1 -> BottomNavItem("Invest", "Invest", Icons.AutoMirrored.Filled.TrendingUp, Icons.AutoMirrored.Outlined.TrendingUp)
+                else -> BottomNavItem("Invest", "Owed", Icons.Filled.SwapVert, Icons.Outlined.SwapVert)
             },
         )
     var menuOpen by remember { mutableStateOf(false) }

@@ -25,6 +25,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sakume.personalfinance.ui.theme.Ink
 import com.sakume.personalfinance.ui.theme.Red
+import com.sakume.personalfinance.ui.theme.SakuSp
+import com.sakume.personalfinance.ui.theme.ensureContrast
+import com.sakume.personalfinance.ui.theme.CardBg
 
 
 @Composable
@@ -55,15 +58,15 @@ fun ProviderLogo(
         if (resId != 0) {
             Image(
                 painter = painterResource(resId),
-                contentDescription = provider,
+                contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
             )
         } else {
             Text(
                 style.initials,
-                color = style.fg,
-                fontSize = if (style.initials.length <= 2) 15.sp else 12.sp,
+                color = style.fg.ensureContrast(CardBg),
+                fontSize = if (style.initials.length <= 2) SakuSp.BodyLarge else SakuSp.Caption,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
                 maxLines = 1

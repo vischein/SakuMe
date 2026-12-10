@@ -62,6 +62,8 @@ import java.util.Date
 import java.util.Locale
 import com.sakume.personalfinance.ui.components.LocalBottomBarInset
 import androidx.compose.foundation.layout.PaddingValues
+import com.sakume.personalfinance.ui.theme.SakuSp
+import androidx.compose.foundation.layout.heightIn
 
 @Composable
 fun BackupScreen(
@@ -103,7 +105,7 @@ fun BackupScreen(
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali", tint = Ink)
                 }
-                Text("Backup & Restore", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text("Backup & Restore", fontSize = SakuSp.HeadlineLarge, fontWeight = FontWeight.Bold, color = Ink)
             }
         }
 
@@ -112,42 +114,42 @@ fun BackupScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Lock, null, modifier = Modifier.size(18.dp), tint = if (hasPassword) Ink else Red)
                     Spacer(Modifier.width(8.dp))
-                    Text("Password backup", fontWeight = FontWeight.Bold, color = Ink, fontSize = 16.sp)
+                    Text("Password backup", fontWeight = FontWeight.Bold, color = Ink, fontSize = SakuSp.BodyLarge)
                 }
                 if (!hasPassword) {
                     Text(
                         "Backup masih terkunci ke HP ini saja. Kalau SakuMe di-uninstall, datanya dihapus, atau kamu " +
                             "ganti HP, file backup tidak bisa dibuka lagi, termasuk yang ada di folder cadangan.",
-                        color = Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                        color = Red, fontSize = SakuSp.Label, fontWeight = FontWeight.SemiBold
                     )
                     Text(
                         "Atur password agar backup bisa dipulihkan di HP mana pun dan setelah install ulang. " +
                             "Backup otomatis tetap berjalan tanpa diminta password.",
-                        color = Muted, fontSize = 12.sp
+                        color = Muted, fontSize = SakuSp.Caption
                     )
                     Button(
                         onClick = onSetPassword,
-                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Ink)
                     ) {
                         Text("Atur password backup")
                     }
                 } else {
-                    Text("Aktif", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Aktif", color = Ink, fontSize = SakuSp.Label, fontWeight = FontWeight.SemiBold)
                     Text(
                         "Backup otomatis, ekspor, dan bagikan memakai password ini, jadi bisa dipulihkan di HP lain " +
                             "atau setelah install ulang. Backup yang dibuat sebelum password diganti tetap memakai " +
                             "password lamanya.",
-                        color = Muted, fontSize = 12.sp
+                        color = Muted, fontSize = SakuSp.Caption
                     )
                     Text(
                         "Ingat password ini. Password tidak bisa dipulihkan; kalau lupa, backup berpassword tidak bisa dibuka.",
-                        color = Red, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                        color = Red, fontSize = SakuSp.Caption, fontWeight = FontWeight.SemiBold
                     )
                     OutlinedButton(
                         onClick = onSetPassword,
-                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Text("Ganti password", color = Ink)
@@ -160,11 +162,11 @@ fun BackupScreen(
             Card {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text("Backup otomatis", fontWeight = FontWeight.Bold, color = Ink, fontSize = 16.sp)
+                        Text("Backup otomatis", fontWeight = FontWeight.Bold, color = Ink, fontSize = SakuSp.BodyLarge)
                         Text(
                             "Tersimpan sendiri setiap kamu menutup app (hanya jika ada perubahan) dan tiap 12 jam. " +
                                 "Berisi semua data dan pengaturan.",
-                            color = Muted, fontSize = 12.sp
+                            color = Muted, fontSize = SakuSp.Caption
                         )
                     }
                     Switch(
@@ -180,9 +182,9 @@ fun BackupScreen(
                 }
                 Text(
                     if (lastMillis > 0) "Terakhir disimpan: ${dateTime(lastMillis)}" else "Belum ada backup otomatis.",
-                    color = Muted, fontSize = 12.sp
+                    color = Muted, fontSize = SakuSp.Caption
                 )
-                Text("Simpan riwayat", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Simpan riwayat", color = Ink, fontSize = SakuSp.Label, fontWeight = FontWeight.SemiBold)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(AppPrefs.BACKUP_KEEP_OPTIONS.size) { i ->
                         val n = AppPrefs.BACKUP_KEEP_OPTIONS[i]
@@ -194,7 +196,7 @@ fun BackupScreen(
                 }
                 Button(
                     onClick = onBackupNow,
-                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Ink)
                 ) {
@@ -207,24 +209,24 @@ fun BackupScreen(
 
         item {
             Card {
-                Text("Folder cadangan (disarankan)", fontWeight = FontWeight.Bold, color = Ink, fontSize = 16.sp)
+                Text("Folder cadangan (disarankan)", fontWeight = FontWeight.Bold, color = Ink, fontSize = SakuSp.BodyLarge)
                 Text(
                     "Backup di penyimpanan app ikut hilang kalau SakuMe di-uninstall atau datanya dihapus. " +
                         "Pilih sebuah folder (mis. Download/SakuMe, atau folder yang disinkronkan ke cloud) " +
                         "agar salinannya aman di luar app. Setelah install ulang, pilih folder yang sama " +
                         "dan daftar backup akan muncul lagi.",
-                    color = Muted, fontSize = 12.sp
+                    color = Muted, fontSize = SakuSp.Caption
                 )
                 when {
                     folderLabel == null && folderWritable == null ->
-                        Text("Belum ada folder dipilih.", color = Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Belum ada folder dipilih.", color = Red, fontSize = SakuSp.Label, fontWeight = FontWeight.SemiBold)
                     folderWritable == false ->
                         Text(
                             "Folder \"${folderLabel ?: "?"}\" tidak bisa diakses. Pilih ulang folder.",
-                            color = Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                            color = Red, fontSize = SakuSp.Label, fontWeight = FontWeight.SemiBold
                         )
                     else ->
-                        Text("Folder: ${folderLabel ?: "dipilih"}", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Folder: ${folderLabel ?: "dipilih"}", color = Ink, fontSize = SakuSp.Label, fontWeight = FontWeight.SemiBold)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(
@@ -244,16 +246,16 @@ fun BackupScreen(
 
         item {
             Column {
-                Text("Daftar backup", fontWeight = FontWeight.Bold, color = Ink, fontSize = 18.sp)
-                Text("Ketuk salah satu untuk memulihkan data ke kondisi tanggal itu.", color = Muted, fontSize = 12.sp)
+                Text("Daftar backup", fontWeight = FontWeight.Bold, color = Ink, fontSize = SakuSp.Title)
+                Text("Ketuk salah satu untuk memulihkan data ke kondisi tanggal itu.", color = Muted, fontSize = SakuSp.Caption)
             }
         }
 
         val list = entries
         when {
-            list == null -> item { Text("Memuat…", color = Muted, fontSize = 13.sp) }
+            list == null -> item { Text("Memuat…", color = Muted, fontSize = SakuSp.Label) }
             list.isEmpty() -> item {
-                Card { Text("Belum ada backup. Ketuk \"Backup sekarang\" atau tutup app, backup akan dibuat otomatis.", color = Muted, fontSize = 13.sp) }
+                Card { Text("Belum ada backup. Ketuk \"Backup sekarang\" atau tutup app, backup akan dibuat otomatis.", color = Muted, fontSize = SakuSp.Label) }
             }
             else -> items(list, key = { (if (it.inFolder) "f:" else "i:") + it.name }) { e ->
                 BackupRow(e) { pending = e }
@@ -262,7 +264,7 @@ fun BackupScreen(
 
         item {
             Card {
-                Text("Ekspor / impor manual", fontWeight = FontWeight.Bold, color = Ink, fontSize = 16.sp)
+                Text("Ekspor / impor manual", fontWeight = FontWeight.Bold, color = Ink, fontSize = SakuSp.BodyLarge)
                 Text(
                     "Bagikan file backup ke tempat lain, atau pulihkan dari file JSON (termasuk backup lama). " +
                         if (hasPassword)
@@ -271,11 +273,11 @@ fun BackupScreen(
                         else
                             "Sebelum mengekspor, kamu akan diminta mengatur password backup lebih dulu supaya file " +
                                 "bisa dibuka di HP lain.",
-                    color = Muted, fontSize = 12.sp
+                    color = Muted, fontSize = SakuSp.Caption
                 )
                 Button(
                     onClick = onExport,
-                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Ink)
                 ) {
@@ -285,7 +287,7 @@ fun BackupScreen(
                 }
                 OutlinedButton(
                     onClick = onImport,
-                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(Icons.Filled.FileDownload, null, modifier = Modifier.size(20.dp), tint = Ink)
@@ -351,7 +353,7 @@ private fun BackupRow(e: BackupEntry, onClick: () -> Unit) {
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(dateLong(e.createdAtMillis), fontWeight = FontWeight.SemiBold, color = if (e.valid) Ink else Muted, fontSize = 14.sp)
+                Text(dateLong(e.createdAtMillis), fontWeight = FontWeight.SemiBold, color = if (e.valid) Ink else Muted, fontSize = SakuSp.Body)
                 Text(
                     buildString {
                         append(timeOnly(e.createdAtMillis))
@@ -359,7 +361,7 @@ private fun BackupRow(e: BackupEntry, onClick: () -> Unit) {
                         append(" · ${sizeLabel(e.sizeBytes)}")
                         if (e.inFolder) append(" · di folder")
                     },
-                    color = Muted, fontSize = 12.sp
+                    color = Muted, fontSize = SakuSp.Caption
                 )
             }
             if (tags.isNotEmpty()) {
@@ -368,7 +370,7 @@ private fun BackupRow(e: BackupEntry, onClick: () -> Unit) {
                         Text(
                             label,
                             color = if (warn) Red else Ink,
-                            fontSize = 11.sp,
+                            fontSize = SakuSp.Caption,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
@@ -394,7 +396,7 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     Text(
         text = label,
         color = if (selected) Color.White else Ink,
-        fontSize = 13.sp,
+        fontSize = SakuSp.Label,
         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
         modifier = Modifier
             .clip(RoundedCornerShape(16.dp))

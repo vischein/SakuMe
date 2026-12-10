@@ -110,6 +110,7 @@ import com.sakume.personalfinance.ui.theme.CancelBg
 import java.text.NumberFormat
 import java.util.Calendar
 import java.util.Locale
+import com.sakume.personalfinance.ui.theme.SakuSp
 
 private val FieldBg = Color(0xFFFFFFFF)
 
@@ -310,7 +311,7 @@ private fun SheetButton(
     Button(
         onClick = onClick,
         enabled = enabled && !loading,
-        modifier = modifier.height(48.dp),
+        modifier = modifier.heightIn(min = 48.dp),
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = bg,
@@ -365,7 +366,7 @@ private fun SubmitErrorText(message: String?) {
     Text(
         message,
         color = Red,
-        fontSize = 13.sp,
+        fontSize = SakuSp.Label,
         modifier = Modifier
             .fillMaxWidth()
             .semantics { liveRegion = LiveRegionMode.Polite }
@@ -436,7 +437,7 @@ private fun CategoryChip(
     val fg = if (selected) Ink else Muted
     Row(
         Modifier
-            .height(40.dp)
+            .touchTarget().heightIn(min = 40.dp)
             .clip(RoundedCornerShape(50))
             .background(if (selected) Color.White else Color.Transparent)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
@@ -451,7 +452,7 @@ private fun CategoryChip(
         Text(
             text = category.name,
             color = fg,
-            fontSize = 13.sp,
+            fontSize = SakuSp.Label,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -653,7 +654,7 @@ fun FormDialog(
     val optionsBlock: @Composable () -> Unit = {
         if (options.isNotEmpty()) {
             if (optionLabel.isNotBlank()) {
-                Text(optionLabel, color = Muted, fontSize = 12.sp)
+                Text(optionLabel, color = Muted, fontSize = SakuSp.Caption)
             }
             val isTenor = optionLabel.contains("Tenor", ignoreCase = true)
             val useChips = optionsAsChips || isTenor || (
@@ -683,7 +684,7 @@ fun FormDialog(
             Text(
                 title,
                 fontWeight = FontWeight.Bold,
-                fontSize = 20.sp,
+                fontSize = SakuSp.TitleLarge,
                 color = Ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -698,7 +699,7 @@ fun FormDialog(
                         else -> "Atur tanggal"
                     },
                     color = Muted,
-                    fontSize = 12.sp,
+                    fontSize = SakuSp.Caption,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     modifier = Modifier
@@ -718,7 +719,7 @@ fun FormDialog(
                 Text(
                     text = formatDue(transactionDateMillis),
                     color = Muted,
-                    fontSize = 12.sp,
+                    fontSize = SakuSp.Caption,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
@@ -733,7 +734,7 @@ fun FormDialog(
                         "+ Jam"
                     },
                     color = Muted,
-                    fontSize = 12.sp,
+                    fontSize = SakuSp.Caption,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
@@ -762,7 +763,7 @@ fun FormDialog(
                     Text(
                         text = "×",
                         color = Muted,
-                        fontSize = 13.sp,
+                        fontSize = SakuSp.Label,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
@@ -815,7 +816,7 @@ fun FormDialog(
                     CategoryGrid(categoryChoices, effectiveCategoryId) { pickedCategoryId = it }
                 }
                 if (includeDueDate && i == minOf(1, fields.lastIndex)) {
-                    Text(dueDateLabel, color = Muted, fontSize = 12.sp)
+                    Text(dueDateLabel, color = Muted, fontSize = SakuSp.Caption)
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -846,12 +847,12 @@ fun FormDialog(
                                 if (due != null) formatDue(due) else "Tidak diatur",
                                 color = if (due != null) Ink else Muted,
                                 fontWeight = FontWeight.SemiBold,
-                                fontSize = 15.sp
+                                fontSize = SakuSp.BodyLarge
                             )
                             Text(
                                 if (dueDateOptional) "Ketuk untuk pilih tanggal (opsional)" else "Ketuk untuk pilih tanggal",
                                 color = Muted,
-                                fontSize = 11.sp
+                                fontSize = SakuSp.Caption
                             )
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -859,7 +860,7 @@ fun FormDialog(
                                 Text(
                                     "Hapus",
                                     color = Muted,
-                                    fontSize = 12.sp,
+                                    fontSize = SakuSp.Caption,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(8.dp))
@@ -868,7 +869,7 @@ fun FormDialog(
                                 )
                                 Spacer(Modifier.width(4.dp))
                             }
-                            Text("📅", fontSize = 18.sp)
+                            Text("📅", fontSize = SakuSp.Title)
                         }
                     }
                 }
@@ -878,11 +879,11 @@ fun FormDialog(
                 CategoryGrid(categoryChoices, effectiveCategoryId) { pickedCategoryId = it }
             }
             if (extraOptions.isNotEmpty()) {
-                Text(extraOptionLabel, color = Muted, fontSize = 12.sp)
+                Text(extraOptionLabel, color = Muted, fontSize = SakuSp.Caption)
                 OptionCardList(extraOptions, selectedExtra, secondary = extraOptionSecondary) { selectedExtra = it }
             }
             if (tertiaryOptions.isNotEmpty()) {
-                Text(tertiaryOptionLabel, color = Muted, fontSize = 12.sp)
+                Text(tertiaryOptionLabel, color = Muted, fontSize = SakuSp.Caption)
                 OptionCardList(tertiaryOptions, selectedTertiary, tertiaryDisplay, tertiaryOptionSecondary) { selectedTertiary = it }
             }
         }
@@ -973,7 +974,7 @@ fun CashTransferDialog(
     val cashAccount = cashAccounts.firstOrNull { it.id == cashSelected } ?: cashAccounts.firstOrNull()
 
     AppBottomSheet({ if (!submit.submitting) onDismiss() }) {
-        Text(if (isWithdraw) "Tarik tunai" else "Setor tunai", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Ink)
+        Text(if (isWithdraw) "Tarik tunai" else "Setor tunai", fontWeight = FontWeight.Bold, fontSize = SakuSp.TitleLarge, color = Ink)
         Spacer(Modifier.height(14.dp))
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -989,7 +990,7 @@ fun CashTransferDialog(
             Text(
                 "Butuh minimal satu rekening tunai dan satu rekening non-tunai untuk ${if (isWithdraw) "tarik" else "setor"} tunai.",
                 color = Muted,
-                fontSize = 13.sp
+                fontSize = SakuSp.Label
             )
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1005,14 +1006,14 @@ fun CashTransferDialog(
 
                 val cashName = { a: AccountEntity -> if (isCash(a)) "Cash" else a.name }
 
-                Text(if (isWithdraw) "Dari rekening" else "Dari Cash", color = Muted, fontSize = 12.sp)
+                Text(if (isWithdraw) "Dari rekening" else "Dari Cash", color = Muted, fontSize = SakuSp.Caption)
                 if (isWithdraw) {
                     AccountCardList(otherAccounts, otherAccount?.id ?: "", cashName) { otherSelected = it }
                 } else {
                     AccountCardList(cashAccounts, cashAccount?.id ?: "", cashName) { cashSelected = it }
                 }
 
-                Text(if (isWithdraw) "Ke Cash" else "Ke rekening", color = Muted, fontSize = 12.sp)
+                Text(if (isWithdraw) "Ke Cash" else "Ke rekening", color = Muted, fontSize = SakuSp.Caption)
                 if (isWithdraw) {
                     AccountCardList(cashAccounts, cashAccount?.id ?: "", cashName) { cashSelected = it }
                 } else {
@@ -1068,14 +1069,14 @@ private fun OptionCard(
             primary,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = Ink,
-            fontSize = 14.sp,
+            fontSize = SakuSp.Body,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
         if (secondary != null) {
             Spacer(Modifier.width(8.dp))
-            Text(secondary, color = Muted, fontSize = 12.sp, maxLines = 1)
+            Text(secondary, color = Muted, fontSize = SakuSp.Caption, maxLines = 1)
         }
     }
 }
@@ -1114,7 +1115,7 @@ private fun CardPickerField(
             if (hasSelection) {
                 secondary(selectedIndex)?.let {
                     Spacer(Modifier.width(8.dp))
-                    Text(it, color = Muted, fontSize = 12.sp, maxLines = 1)
+                    Text(it, color = Muted, fontSize = SakuSp.Caption, maxLines = 1)
                 }
             }
             
@@ -1203,7 +1204,7 @@ fun WeeklyScheduleDialog(
     var selected by rememberSaveable { mutableStateOf(accounts.firstOrNull()?.id ?: "") }
 
     AppBottomSheet({ if (!submit.submitting) onDismiss() }) {
-        Text(title, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Ink)
+        Text(title, fontWeight = FontWeight.Bold, fontSize = SakuSp.TitleLarge, color = Ink)
         Spacer(Modifier.height(14.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SheetField(
@@ -1214,13 +1215,13 @@ fun WeeklyScheduleDialog(
                 autoThousand = true,
                 errorText = moneyError(amountDigits, amountTouched)
             )
-            Text("Hari (Senin–Minggu)", color = Muted, fontSize = 12.sp)
+            Text("Hari (Senin–Minggu)", color = Muted, fontSize = SakuSp.Caption)
             SegmentedChips(
                 options = scheduleDays.map { it.second },
                 selectedIndex = scheduleDays.indexOfFirst { it.first == day },
                 onSelect = { day = scheduleDays[it].first }
             )
-            Text("Dari rekening", color = Muted, fontSize = 12.sp)
+            Text("Dari rekening", color = Muted, fontSize = SakuSp.Caption)
             AccountCardList(accounts, selected) { selected = it }
         }
         SubmitErrorText(submit.error)
@@ -1265,10 +1266,10 @@ fun InvestmentTransferDialog(
     var selected by rememberSaveable { mutableStateOf(accounts.firstOrNull()?.id ?: "") }
 
     AppBottomSheet({ if (!submit.submitting) onDismiss() }) {
-        Text(title, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Ink)
+        Text(title, fontWeight = FontWeight.Bold, fontSize = SakuSp.TitleLarge, color = Ink)
         if (infoText != null) {
             Spacer(Modifier.height(4.dp))
-            Text(infoText, color = Muted, fontSize = 12.sp)
+            Text(infoText, color = Muted, fontSize = SakuSp.Caption)
         }
         Spacer(Modifier.height(14.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1289,7 +1290,7 @@ fun InvestmentTransferDialog(
                     autoThousand = false
                 )
             }
-            Text(accountLabel, color = Muted, fontSize = 12.sp)
+            Text(accountLabel, color = Muted, fontSize = SakuSp.Caption)
             AccountCardList(accounts, selected) { selected = it; submit.error = null }
         }
         SubmitErrorText(submit.error)
@@ -1325,7 +1326,7 @@ fun AccountPickerDialog(
     val submit = rememberFormSubmit()
     var selected by rememberSaveable { mutableStateOf(accounts.firstOrNull()?.id ?: "") }
     AppBottomSheet({ if (!submit.submitting) onDismiss() }) {
-        Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink)
+        Text(title, fontWeight = FontWeight.Bold, fontSize = SakuSp.Title, color = Ink)
         Spacer(Modifier.height(10.dp))
         if (accounts.isEmpty()) {
             Text("Belum ada rekening.", color = Muted)
@@ -1381,12 +1382,12 @@ fun DebtPaymentDialog(
     val valid = amount in 1L..remaining && accounts.isNotEmpty()
 
     AppBottomSheet({ if (!submit.submitting) onDismiss() }) {
-        Text(title, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Ink)
+        Text(title, fontWeight = FontWeight.Bold, fontSize = SakuSp.TitleLarge, color = Ink)
         Spacer(Modifier.height(6.dp))
         Text(
             "Total ${rupiah(total)}, Terbayar ${rupiah(paid)}, Kurang ${rupiah(remaining)}",
             color = Muted,
-            fontSize = 13.sp
+            fontSize = SakuSp.Label
         )
         Spacer(Modifier.height(7.dp))
         SheetField(
@@ -1400,13 +1401,13 @@ fun DebtPaymentDialog(
         )
         if (amount in 1L until remaining) {
             Spacer(Modifier.height(6.dp))
-            Text("Sisa setelah ini ${rupiah(remaining - amount)}", color = Ink, fontSize = 12.sp)
+            Text("Sisa setelah ini ${rupiah(remaining - amount)}", color = Ink, fontSize = SakuSp.Caption)
         } else if (amount == remaining && remaining > 0L) {
             Spacer(Modifier.height(6.dp))
-            Text("Akan ditandai lunas", color = Ink, fontSize = 12.sp)
+            Text("Akan ditandai lunas", color = Ink, fontSize = SakuSp.Caption)
         }
         Spacer(Modifier.height(6.dp))
-        Text("Rekening", color = Muted, fontSize = 12.sp)
+        Text("Rekening", color = Muted, fontSize = SakuSp.Caption)
         Spacer(Modifier.height(4.dp))
         AccountCardList(accounts, selected) { selected = it; submit.error = null }
         SubmitErrorText(submit.error)
@@ -1429,7 +1430,7 @@ fun DebtPaymentDialog(
 fun ConfirmDialog(title: String, confirm: suspend () -> String?, cancel: () -> Unit) {
     val submit = rememberFormSubmit()
     AppBottomSheet({ if (!submit.submitting) cancel() }) {
-        Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink)
+        Text(title, fontWeight = FontWeight.Bold, fontSize = SakuSp.Title, color = Ink)
         SubmitErrorText(submit.error)
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1449,9 +1450,9 @@ fun ConfirmDialog(title: String, confirm: suspend () -> String?, cancel: () -> U
 @Composable
 fun MessageDialog(title: String, message: String, onDismiss: () -> Unit) {
     AppBottomSheet(onDismiss) {
-        Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink)
+        Text(title, fontWeight = FontWeight.Bold, fontSize = SakuSp.Title, color = Ink)
         Spacer(Modifier.height(8.dp))
-        Text(message, color = Muted, fontSize = 14.sp)
+        Text(message, color = Muted, fontSize = SakuSp.Body)
         Spacer(Modifier.height(16.dp))
         SheetButton("OK", onDismiss, Modifier.fillMaxWidth(), primary = true)
     }
@@ -1467,9 +1468,9 @@ fun RestoreBackupDialog(
     onDismiss: () -> Unit
 ) {
     AppBottomSheet(onDismiss) {
-        Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink)
+        Text(title, fontWeight = FontWeight.Bold, fontSize = SakuSp.Title, color = Ink)
         Spacer(Modifier.height(8.dp))
-        Text(detail, color = Muted, fontSize = 14.sp)
+        Text(detail, color = Muted, fontSize = SakuSp.Body)
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SheetButton("Batal", onDismiss, Modifier.weight(1f), primary = false)
@@ -1529,15 +1530,15 @@ fun BackupPasswordDialog(
     }
 
     AppBottomSheet(onDismiss) {
-        Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink)
+        Text(title, fontWeight = FontWeight.Bold, fontSize = SakuSp.Title, color = Ink)
         Spacer(Modifier.height(8.dp))
-        Text(detail, color = Muted, fontSize = 14.sp)
+        Text(detail, color = Muted, fontSize = SakuSp.Body)
         if (confirmField) {
             Spacer(Modifier.height(10.dp))
             Text(
                 "Password TIDAK bisa dipulihkan atau direset. Kalau lupa, backup berpassword tidak bisa dibuka lagi " +
                     "oleh siapa pun. Catat di tempat yang aman.",
-                color = Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                color = Red, fontSize = SakuSp.Label, fontWeight = FontWeight.SemiBold
             )
         }
         Spacer(Modifier.height(14.dp))
@@ -1559,7 +1560,7 @@ fun BackupPasswordDialog(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Text(
                 if (visible) "Sembunyikan" else "Tampilkan",
-                color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                color = Ink, fontSize = SakuSp.Label, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .clickable { visible = !visible }
@@ -1567,9 +1568,9 @@ fun BackupPasswordDialog(
             )
         }
         if (inlineError != null) {
-            Text(inlineError, color = Red, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(inlineError, color = Red, fontSize = SakuSp.Caption, fontWeight = FontWeight.SemiBold)
         } else if (confirmField && password.isEmpty()) {
-            Text("Minimal $minLength karakter.", color = Muted, fontSize = 12.sp)
+            Text("Minimal $minLength karakter.", color = Muted, fontSize = SakuSp.Caption)
         }
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

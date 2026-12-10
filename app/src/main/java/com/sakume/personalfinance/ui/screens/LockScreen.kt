@@ -64,6 +64,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.sakume.personalfinance.ui.theme.SakuSp
+import androidx.compose.foundation.layout.heightIn
 
 @Composable
 fun LockScreen() {
@@ -128,18 +130,18 @@ fun LockScreen() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Text("SakuMe", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text("SakuMe", fontSize = SakuSp.DisplayMedium, fontWeight = FontWeight.Bold, color = Ink)
             Spacer(Modifier.height(6.dp))
-            Text("Masukkan PIN untuk membuka", fontSize = 14.sp, color = Muted)
+            Text("Masukkan PIN untuk membuka", fontSize = SakuSp.Body, color = Muted)
             Spacer(Modifier.height(28.dp))
             PinDots(pin.length, pinLength)
             Spacer(Modifier.height(14.dp))
             Text(
                 message.orEmpty(),
                 color = Red,
-                fontSize = 13.sp,
+                fontSize = SakuSp.Label,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.height(36.dp)
+                modifier = Modifier.heightIn(min = 36.dp)
             )
             Spacer(Modifier.height(10.dp))
             PinPad(
@@ -191,18 +193,18 @@ fun PinEntryDialog(
                     IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, "Tutup", tint = Ink) }
                 }
                 Spacer(Modifier.weight(1f))
-                Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink, textAlign = TextAlign.Center)
+                Text(title, fontSize = SakuSp.Headline, fontWeight = FontWeight.Bold, color = Ink, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(6.dp))
-                Text(subtitle, fontSize = 14.sp, color = Muted, textAlign = TextAlign.Center)
+                Text(subtitle, fontSize = SakuSp.Body, color = Muted, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(28.dp))
                 PinDots(pin.length, length)
                 Spacer(Modifier.height(14.dp))
                 Text(
                     error.orEmpty(),
                     color = Red,
-                    fontSize = 13.sp,
+                    fontSize = SakuSp.Label,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.height(36.dp)
+                    modifier = Modifier.heightIn(min = 36.dp)
                 )
                 Spacer(Modifier.height(10.dp))
                 PinPad(
@@ -279,7 +281,7 @@ private fun PinPad(
             Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                 row.forEach { d ->
                     PinKey(onClick = { if (enabled) onDigit(d) }) {
-                        Text(d, fontSize = 26.sp, fontWeight = FontWeight.Medium, color = Ink)
+                        Text(d, fontSize = SakuSp.HeadlineLarge, fontWeight = FontWeight.Medium, color = Ink)
                     }
                 }
             }
@@ -287,10 +289,10 @@ private fun PinPad(
         Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
             if (leftSlot != null) leftSlot() else Spacer(Modifier.size(72.dp))
             PinKey(onClick = { if (enabled) onDigit("0") }) {
-                Text("0", fontSize = 26.sp, fontWeight = FontWeight.Medium, color = Ink)
+                Text("0", fontSize = SakuSp.HeadlineLarge, fontWeight = FontWeight.Medium, color = Ink)
             }
             PinKey(onClick = onBackspace, plain = true) {
-                Icon(Icons.AutoMirrored.Filled.Backspace, "Hapus", tint = Ink, modifier = Modifier.size(24.dp))
+                Icon(Icons.AutoMirrored.Filled.Backspace, "Hapus digit terakhir", tint = Ink, modifier = Modifier.size(24.dp))
             }
         }
     }

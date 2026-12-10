@@ -44,6 +44,8 @@ import com.sakume.personalfinance.ui.theme.CardBg
 import com.sakume.personalfinance.ui.theme.Ink
 import com.sakume.personalfinance.ui.theme.Muted
 import com.sakume.personalfinance.ui.theme.Paper
+import com.sakume.personalfinance.ui.theme.SakuSp
+import androidx.compose.foundation.layout.heightIn
 
 data class FilterSection(
     val title: String,
@@ -78,8 +80,8 @@ fun UnifiedFilterControl(
             Text(
                 "FILTER",
                 color = Muted,
-                fontSize = 10.sp,
-                lineHeight = 12.sp,
+                fontSize = SakuSp.Caption,
+                lineHeight = 16.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 1.sp
             )
@@ -87,7 +89,7 @@ fun UnifiedFilterControl(
             Text(
                 title,
                 color = Ink,
-                fontSize = 16.sp,
+                fontSize = SakuSp.BodyLarge,
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -105,7 +107,7 @@ fun UnifiedFilterControl(
                 Text(
                     summary,
                     color = Muted,
-                    fontSize = 12.sp,
+                    fontSize = SakuSp.Caption,
                     lineHeight = 16.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -123,7 +125,7 @@ fun UnifiedFilterControl(
             ) {
                 Icon(
                     Icons.Filled.Tune,
-                    contentDescription = "Atur filter",
+                    contentDescription = null,
                     tint = if (active) Color.White else Ink,
                     modifier = Modifier.size(20.dp)
                 )
@@ -160,14 +162,14 @@ fun UnifiedFilterControl(
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Filter", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            Text("Sesuaikan tampilan data", color = Muted, fontSize = 12.sp)
+                            Text("Filter", color = Ink, fontSize = SakuSp.TitleLarge, fontWeight = FontWeight.Bold)
+                            Text("Sesuaikan tampilan data", color = Muted, fontSize = SakuSp.Caption)
                         }
                         if (onReset != null) {
                             Text(
                                 resetLabel,
                                 color = Muted,
-                                fontSize = 12.sp,
+                                fontSize = SakuSp.Caption,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(9.dp))
@@ -180,7 +182,7 @@ fun UnifiedFilterControl(
                     }
                     Spacer(Modifier.height(18.dp))
                     sections.forEachIndexed { sectionIndex, section ->
-                        Text(section.title, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text(section.title, color = Ink, fontSize = SakuSp.Label, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(8.dp))
                         section.options.chunked(2).forEachIndexed { rowIndex, rowOptions ->
                             Row(
@@ -210,7 +212,7 @@ fun UnifiedFilterControl(
                                             option,
                                             modifier = Modifier.weight(1f),
                                             color = Ink,
-                                            fontSize = 12.sp,
+                                            fontSize = SakuSp.Caption,
                                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -230,7 +232,7 @@ fun UnifiedFilterControl(
                     Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                         if (onReset != null) {
                             Box(
-                                modifier = Modifier.weight(1f).height(46.dp)
+                                modifier = Modifier.weight(1f).touchTarget().heightIn(min = 46.dp)
                                     .clip(RoundedCornerShape(13.dp))
                                     .background(CardBg)
                                     .clickable {
@@ -239,11 +241,11 @@ fun UnifiedFilterControl(
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("Hapus filter", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Hapus filter", color = Muted, fontSize = SakuSp.Label, fontWeight = FontWeight.SemiBold)
                             }
                         }
                         Box(
-                            modifier = Modifier.weight(1f).height(46.dp)
+                            modifier = Modifier.weight(1f).touchTarget().heightIn(min = 46.dp)
                                 .clip(RoundedCornerShape(13.dp))
                                 .background(Ink)
                                 .clickable {
@@ -252,7 +254,7 @@ fun UnifiedFilterControl(
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("Terapkan filter", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Terapkan filter", color = Color.White, fontSize = SakuSp.Label, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

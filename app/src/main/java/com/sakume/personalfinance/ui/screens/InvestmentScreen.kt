@@ -85,6 +85,11 @@ import com.sakume.personalfinance.ui.theme.RedSoft
 import kotlin.math.ceil
 import kotlin.math.max
 import com.sakume.personalfinance.ui.components.LocalBottomBarInset
+import com.sakume.personalfinance.ui.theme.SakuSp
+import com.sakume.personalfinance.ui.components.touchTarget
+import com.sakume.personalfinance.ui.theme.GreenDeep
+import com.sakume.personalfinance.ui.theme.Credit
+import androidx.compose.foundation.layout.heightIn
 
 private val dayNames = listOf(
     "", "Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"
@@ -149,7 +154,7 @@ fun InvestmentScreen(
                         1 -> "Investasi"
                         else -> "Piutang / Utang"
                     },
-                    fontSize = 26.sp,
+                    fontSize = SakuSp.HeadlineLarge,
                     fontWeight = FontWeight.Bold,
                     color = Ink
                 )
@@ -160,12 +165,12 @@ fun InvestmentScreen(
                         else -> "${debts.count { !it.isPaid }} belum lunas"
                     },
                     color = Muted,
-                    fontSize = 13.sp
+                    fontSize = SakuSp.Label
                 )
             }
             Box(
                 Modifier
-                    .size(44.dp)
+                    .touchTarget().size(44.dp)
                     .clip(CircleShape)
                     .background(Ink)
                     .clickable {
@@ -262,11 +267,11 @@ fun InvestmentScreen(
                     val platformSchedules = schedules.filter { it.assetId in platformIds }
                     item {
                         Column(Modifier.padding(top = 6.dp)) {
-                            Text("Setor otomatis", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink)
+                            Text("Setor otomatis", fontWeight = FontWeight.Bold, fontSize = SakuSp.Title, color = Ink)
                             Text(
                                 "Setor tiap minggu di hari yang dipilih.",
                                 color = Muted,
-                                fontSize = 12.sp,
+                                fontSize = SakuSp.Caption,
                                 modifier = Modifier.padding(top = 2.dp)
                             )
                         }
@@ -316,9 +321,9 @@ private fun GoalsHero(goals: List<InvestmentEntity>) {
             .background(Brush.verticalGradient(listOf(Ink, Panel)))
             .padding(22.dp)
     ) {
-        Text("Total tabungan", color = Color.White.copy(alpha = 0.65f), fontSize = 13.sp)
+        Text("Total tabungan", color = Color.White.copy(alpha = 0.65f), fontSize = SakuSp.Label)
         Spacer(Modifier.height(4.dp))
-        Text(rupiah(saved), color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+        Text(rupiah(saved), color = Color.White, fontSize = SakuSp.Display, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(16.dp))
         ThinProgress(progress, Green, Color.White.copy(alpha = 0.15f))
         Spacer(Modifier.height(8.dp))
@@ -326,12 +331,12 @@ private fun GoalsHero(goals: List<InvestmentEntity>) {
             Text(
                 "${(progress * 100).toInt()}% dari ${rupiah(targetTotal)}",
                 color = Color.White.copy(alpha = 0.7f),
-                fontSize = 12.sp
+                fontSize = SakuSp.Caption
             )
             Text(
                 "$reached/${goals.size} tercapai",
                 color = Color.White.copy(alpha = 0.7f),
-                fontSize = 12.sp
+                fontSize = SakuSp.Caption
             )
         }
     }
@@ -366,9 +371,9 @@ private fun InvestHero(platforms: List<InvestmentEntity>, holdings: List<Investm
             .background(Brush.verticalGradient(listOf(Ink, Panel)))
             .padding(22.dp)
     ) {
-        Text("Total investasi", color = Color.White.copy(alpha = 0.65f), fontSize = 13.sp)
+        Text("Total investasi", color = Color.White.copy(alpha = 0.65f), fontSize = SakuSp.Label)
         Spacer(Modifier.height(4.dp))
-        Text(rupiah(total), color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+        Text(rupiah(total), color = Color.White, fontSize = SakuSp.Display, fontWeight = FontWeight.Bold)
         if (segments.isNotEmpty() && total > 0) {
             Spacer(Modifier.height(16.dp))
             Row(
@@ -389,7 +394,7 @@ private fun InvestHero(platforms: List<InvestmentEntity>, holdings: List<Investm
                             Text(
                                 "$label ${rupiah(v)}",
                                 color = Color.White.copy(alpha = 0.75f),
-                                fontSize = 11.sp,
+                                fontSize = SakuSp.Caption,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -407,10 +412,10 @@ private data class CategoryStyle(val icon: ImageVector, val tint: Color, val sof
 private fun categoryStyle(category: String): CategoryStyle = when (category) {
     "Darurat" -> CategoryStyle(Icons.Filled.Shield, Red, RedSoft)
     "Liburan" -> CategoryStyle(Icons.Filled.Flight, Accent, AccentSoft)
-    "Gadget" -> CategoryStyle(Icons.Filled.PhoneAndroid, Gold, GoldSoft)
-    "Kendaraan" -> CategoryStyle(Icons.Filled.DirectionsCar, Green, GreenSoft)
+    "Gadget" -> CategoryStyle(Icons.Filled.PhoneAndroid, Credit, GoldSoft)
+    "Kendaraan" -> CategoryStyle(Icons.Filled.DirectionsCar, GreenDeep, GreenSoft)
     "Rumah" -> CategoryStyle(Icons.Filled.Home, Accent, AccentSoft)
-    "Pendidikan" -> CategoryStyle(Icons.Filled.School, Gold, GoldSoft)
+    "Pendidikan" -> CategoryStyle(Icons.Filled.School, Credit, GoldSoft)
     else -> CategoryStyle(Icons.Filled.Savings, Ink, Paper)
 }
 
@@ -459,7 +464,7 @@ private fun GoalCard(
                 Text(
                     goal.name,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
+                    fontSize = SakuSp.BodyLarge,
                     color = Ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -470,17 +475,17 @@ private fun GoalCard(
                         deadline?.let { "s.d. ${formatDate(it)}" }
                     ).joinToString(" · "),
                     color = Muted,
-                    fontSize = 12.sp,
+                    fontSize = SakuSp.Caption,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
             Box {
                 Box(
-                    Modifier.size(34.dp).clip(CircleShape).clickable { menuOpen = true },
+                    Modifier.touchTarget().size(34.dp).clip(CircleShape).clickable { menuOpen = true },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.MoreVert, "Menu", tint = Muted, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Filled.MoreVert, "Opsi tujuan ${goal.name}", tint = Muted, modifier = Modifier.size(20.dp))
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(text = { Text("Ubah goal") }, onClick = { menuOpen = false; onEdit() })
@@ -495,12 +500,12 @@ private fun GoalCard(
 
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            Text(rupiah(goal.value), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
+            Text(rupiah(goal.value), fontSize = SakuSp.Headline, fontWeight = FontWeight.Bold, color = Ink)
             Spacer(Modifier.width(6.dp))
             Text(
                 "/ ${rupiah(target)}",
                 color = Muted,
-                fontSize = 13.sp,
+                fontSize = SakuSp.Label,
                 modifier = Modifier.weight(1f).padding(bottom = 3.dp)
             )
             PillTag(
@@ -515,9 +520,9 @@ private fun GoalCard(
 
         if (done) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.CheckCircle, null, tint = Green, modifier = Modifier.size(16.dp))
+                Icon(Icons.Filled.CheckCircle, null, tint = GreenDeep, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Target tabungan sudah terpenuhi.", color = Green, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Text("Target tabungan sudah terpenuhi.", color = GreenDeep, fontSize = SakuSp.Caption, fontWeight = FontWeight.Medium)
             }
         } else {
             Text(
@@ -526,17 +531,17 @@ private fun GoalCard(
                     if (perMonth != null) append(" · ±${rupiah(perMonth)}/bulan")
                 },
                 color = Muted,
-                fontSize = 12.sp
+                fontSize = SakuSp.Caption
             )
             if (deadline != null) {
                 Text(
                     if (daysLeft != null && daysLeft < 0) "Tenggat sudah lewat (${dueInLabel(deadline)})" else dueInLabel(deadline),
                     color = when {
                         daysLeft != null && daysLeft < 0 -> Red
-                        daysLeft != null && daysLeft <= 30 -> Gold
+                        daysLeft != null && daysLeft <= 30 -> Credit
                         else -> Muted
                     },
-                    fontSize = 11.sp,
+                    fontSize = SakuSp.Caption,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(top = 2.dp)
                 )
@@ -610,7 +615,7 @@ private fun PlatformCard(
                     platform.name.trim().take(1).uppercase().ifBlank { "?" },
                     color = Accent,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp
+                    fontSize = SakuSp.TitleLarge
                 )
             }
             Spacer(Modifier.width(12.dp))
@@ -618,19 +623,19 @@ private fun PlatformCard(
                 Text(
                     platform.name,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
+                    fontSize = SakuSp.BodyLarge,
                     color = Ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(rupiah(platform.value), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text(rupiah(platform.value), fontSize = SakuSp.TitleLarge, fontWeight = FontWeight.Bold, color = Ink)
             }
             Box {
                 Box(
-                    Modifier.size(34.dp).clip(CircleShape).clickable { menuOpen = true },
+                    Modifier.touchTarget().size(34.dp).clip(CircleShape).clickable { menuOpen = true },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.MoreVert, "Menu", tint = Muted, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Filled.MoreVert, "Opsi platform ${platform.name}", tint = Muted, modifier = Modifier.size(20.dp))
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(text = { Text("Jadwal setor") }, onClick = { menuOpen = false; onSchedule() })
@@ -648,7 +653,7 @@ private fun PlatformCard(
             Spacer(Modifier.height(12.dp))
             ThinProgress(pct, Accent, Paper, height = 6.dp)
             Spacer(Modifier.height(4.dp))
-            Text("${(pct * 100).toInt()}% dari target ${rupiah(target)}", color = Muted, fontSize = 11.sp)
+            Text("${(pct * 100).toInt()}% dari target ${rupiah(target)}", color = Muted, fontSize = SakuSp.Caption)
         }
 
         Spacer(Modifier.height(12.dp))
@@ -662,8 +667,8 @@ private fun PlatformCard(
         ) {
             Icon(Icons.Filled.AccountBalanceWallet, null, tint = Muted, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Saldo tersedia", color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-            Text(rupiah(available), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text("Saldo tersedia", color = Muted, fontSize = SakuSp.Caption, modifier = Modifier.weight(1f))
+            Text(rupiah(available), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = SakuSp.Label)
         }
 
         if (holdings.isNotEmpty()) {
@@ -687,21 +692,21 @@ private fun PlatformCard(
                         Text(
                             h.name,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
+                            fontSize = SakuSp.Label,
                             color = Ink,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Text(h.type, color = Muted, fontSize = 11.sp)
+                        Text(h.type, color = Muted, fontSize = SakuSp.Caption)
                     }
-                    Text(rupiah(h.cost), fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Ink)
+                    Text(rupiah(h.cost), fontWeight = FontWeight.SemiBold, fontSize = SakuSp.Label, color = Ink)
                     Icon(
                         Icons.Outlined.Delete,
                         contentDescription = "Hapus aset",
                         tint = Red,
                         modifier = Modifier
                             .padding(start = 6.dp)
-                            .size(30.dp)
+                            .touchTarget().size(30.dp)
                             .clip(CircleShape)
                             .clickable { onDeleteHolding(h) }
                             .padding(6.dp)
@@ -748,19 +753,19 @@ private fun ScheduleRow(
                 title,
                 fontWeight = FontWeight.SemiBold,
                 color = Ink,
-                fontSize = 13.sp,
+                fontSize = SakuSp.Label,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 "${rupiah(schedule.amount)} tiap ${dayNames.getOrElse(schedule.dayOfWeek) { "?" }} · dari ${accountName(schedule.accountId)}",
                 color = Muted,
-                fontSize = 11.sp,
+                fontSize = SakuSp.Caption,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             if (schedule.lastRunMillis != null) {
-                Text("Terakhir ${formatDate(schedule.lastRunMillis)}", color = Muted, fontSize = 11.sp)
+                Text("Terakhir ${formatDate(schedule.lastRunMillis)}", color = Muted, fontSize = SakuSp.Caption)
             }
         }
         Switch(checked = schedule.enabled, onCheckedChange = onToggle, colors = switchColors())
@@ -770,7 +775,7 @@ private fun ScheduleRow(
             tint = Red,
             modifier = Modifier
                 .padding(start = 4.dp)
-                .size(36.dp)
+                .touchTarget().size(36.dp)
                 .clip(CircleShape)
                 .clickable(onClick = onDelete)
                 .padding(8.dp)
@@ -792,7 +797,7 @@ private fun ActionButton(
     val fg = if (filled) Color.White else if (enabled) Ink else Muted
     Row(
         modifier
-            .height(42.dp)
+            .touchTarget().heightIn(min = 42.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(bg)
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
@@ -803,7 +808,7 @@ private fun ActionButton(
             Icon(icon, null, tint = fg, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))
         }
-        Text(label, color = fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = fg, fontSize = SakuSp.Label, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -812,7 +817,7 @@ private fun PillTag(text: String, fg: Color, bg: Color) {
     Text(
         text,
         color = fg,
-        fontSize = 11.sp,
+        fontSize = SakuSp.Caption,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
@@ -869,9 +874,9 @@ private fun EmptyState(
             Icon(icon, null, tint = Accent, modifier = Modifier.size(34.dp))
         }
         Spacer(Modifier.height(16.dp))
-        Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink, textAlign = TextAlign.Center)
+        Text(title, fontSize = SakuSp.Title, fontWeight = FontWeight.Bold, color = Ink, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
-        Text(body, fontSize = 13.sp, color = Muted, textAlign = TextAlign.Center, lineHeight = 19.sp)
+        Text(body, fontSize = SakuSp.Label, color = Muted, textAlign = TextAlign.Center, lineHeight = 19.sp)
         Spacer(Modifier.height(20.dp))
         Row(
             Modifier
@@ -883,7 +888,7 @@ private fun EmptyState(
         ) {
             Icon(Icons.Filled.Add, null, tint = Color.White, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
-            Text(action, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(action, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = SakuSp.Body)
         }
     }
 }

@@ -76,6 +76,9 @@ import com.sakume.personalfinance.ui.theme.Red
 import com.sakume.personalfinance.ui.theme.RedSoft
 import com.sakume.personalfinance.ui.urgency
 import com.sakume.personalfinance.ui.components.LocalBottomBarInset
+import com.sakume.personalfinance.ui.theme.SakuSp
+import com.sakume.personalfinance.ui.components.touchTarget
+import androidx.compose.ui.semantics.Role
 
 private val Hairline = Ink.copy(alpha = 0.0f)
 
@@ -149,7 +152,7 @@ fun BillsScreen(
             }
         } else {
             item(key = "title") {
-                Text("Tagihan", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text("Tagihan", fontSize = SakuSp.Headline, fontWeight = FontWeight.Bold, color = Ink)
             }
         }
 
@@ -187,7 +190,7 @@ fun BillsScreen(
                     Text(
                         rupiah(monthBills.sumOf { it.amount }),
                         color = Ink,
-                        fontSize = 13.sp,
+                        fontSize = SakuSp.Label,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1
                     )
@@ -268,15 +271,15 @@ private fun SelectionBar(
     ) {
         Box(
             Modifier
-                .size(36.dp)
+                .touchTarget().size(36.dp)
                 .clip(CircleShape)
-                .clickable(onClickLabel = "Batal pilih", onClick = onClose),
+                .clickable(role = Role.Button, onClick = onClose),
             contentAlignment = Alignment.Center
         ) {
             Icon(Icons.Filled.Close, contentDescription = "Batal pilih", tint = Ink, modifier = Modifier.size(20.dp))
         }
         Spacer(Modifier.width(8.dp))
-        Text("$count dipilih", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1)
+        Text("$count dipilih", fontSize = SakuSp.Title, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1)
         Spacer(Modifier.weight(1f))
         HeaderAction(label = "Pilih semua", onClick = onSelectAll)
         Spacer(Modifier.width(4.dp))
@@ -290,7 +293,7 @@ private fun SelectionBar(
         ) {
             Icon(Icons.Filled.Delete, null, tint = Red, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
-            Text("Hapus", color = Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("Hapus", color = Red, fontSize = SakuSp.Label, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -310,13 +313,13 @@ private fun SectionHeader(
             title,
             fontWeight = FontWeight.Bold,
             color = Ink,
-            fontSize = 15.sp,
+            fontSize = SakuSp.BodyLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         if (meta != null) {
             Spacer(Modifier.width(6.dp))
-            Text(meta, color = Muted, fontSize = 12.sp, maxLines = 1)
+            Text(meta, color = Muted, fontSize = SakuSp.Caption, maxLines = 1)
         }
         Spacer(Modifier.weight(1f))
         actions()
@@ -328,7 +331,7 @@ private fun HeaderAction(label: String, onClick: () -> Unit) {
     Text(
         label,
         color = Ink,
-        fontSize = 13.sp,
+        fontSize = SakuSp.Label,
         fontWeight = FontWeight.SemiBold,
         maxLines = 1,
         modifier = Modifier
@@ -355,14 +358,14 @@ private fun BillsHero(title: String, visible: List<BillEntity>) {
                 Text(
                     title,
                     color = Color.White.copy(alpha = 0.65f),
-                    fontSize = 12.sp,
+                    fontSize = SakuSp.Caption,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     rupiah(total),
                     color = Color.White,
-                    fontSize = 26.sp,
+                    fontSize = SakuSp.HeadlineLarge,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1
                 )
@@ -384,11 +387,11 @@ private fun BillsHero(title: String, visible: List<BillEntity>) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Terdekat", color = Color.White.copy(alpha = 0.55f), fontSize = 10.sp)
+                    Text("Terdekat", color = Color.White.copy(alpha = 0.55f), fontSize = SakuSp.Caption)
                     Text(
                         "${next.provider} · ${next.itemName}",
                         color = Color.White,
-                        fontSize = 12.sp,
+                        fontSize = SakuSp.Caption,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -399,14 +402,14 @@ private fun BillsHero(title: String, visible: List<BillEntity>) {
                     Text(
                         rupiah(next.amount),
                         color = Color.White,
-                        fontSize = 12.sp,
+                        fontSize = SakuSp.Caption,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )
                     Text(
                         dueInLabel(next.dueDateMillis),
                         color = Color.White.copy(alpha = 0.6f),
-                        fontSize = 10.sp,
+                        fontSize = SakuSp.Caption,
                         maxLines = 1
                     )
                 }
@@ -420,7 +423,7 @@ private fun HeroPill(text: String, bg: Color, fg: Color) {
     Text(
         text,
         color = fg,
-        fontSize = 11.sp,
+        fontSize = SakuSp.Caption,
         fontWeight = FontWeight.SemiBold,
         maxLines = 1,
         modifier = Modifier
@@ -477,17 +480,17 @@ private fun PaidRow(b: BillEntity, onUnpay: () -> Unit) {
         Text(
             "${b.provider} · ${b.itemName}",
             color = Ink,
-            fontSize = 13.sp,
+            fontSize = SakuSp.Label,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
         Spacer(Modifier.width(8.dp))
-        Text(rupiah(b.amount), color = Muted, fontSize = 12.sp, maxLines = 1, softWrap = false)
+        Text(rupiah(b.amount), color = Muted, fontSize = SakuSp.Caption, maxLines = 1, softWrap = false)
         Text(
             "Batalkan",
-            fontSize = 12.sp,
+            fontSize = SakuSp.Caption,
             color = Red,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
