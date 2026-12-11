@@ -1,11 +1,8 @@
 package com.sakume.personalfinance.ui
 
 import android.Manifest
-import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.core.content.FileProvider
-import java.io.File
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,89 +11,142 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.SideEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import com.sakume.personalfinance.data.BackupCodec
-import com.sakume.personalfinance.data.BackupManager
-import com.sakume.personalfinance.data.GOAL_CATEGORIES
-import com.sakume.personalfinance.data.HOLDING_TYPES
-import com.sakume.personalfinance.ui.components.AccountPickerDialog
-import com.sakume.personalfinance.ui.components.InvestmentTransferDialog
-import com.sakume.personalfinance.ui.components.WeeklyScheduleDialog
-import com.sakume.personalfinance.ui.components.CashTransferDialog
-import com.sakume.personalfinance.ui.components.ConfirmDialog
-import com.sakume.personalfinance.ui.components.DebtPaymentDialog
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import com.sakume.personalfinance.ui.components.SakuMeBottomBar
-import com.sakume.personalfinance.ui.components.FormDialog
 import com.sakume.personalfinance.ui.components.MessageDialog
 import com.sakume.personalfinance.ui.isCashAccount
-import com.sakume.personalfinance.ui.screens.AnalyticsScreen
+import com.sakume.personalfinance.ui.screens.AnalyticsRoute
 import com.sakume.personalfinance.ui.screens.HistoryFilter
+import com.sakume.personalfinance.ui.screens.HistoryFilterSaver
 import com.sakume.personalfinance.ui.screens.ManageAccountsScreen
 import com.sakume.personalfinance.ui.screens.BackupScreen
 import com.sakume.personalfinance.ui.screens.TransactionHistoryScreen
 import com.sakume.personalfinance.ui.screens.BillsScreen
-import com.sakume.personalfinance.ui.screens.HomeScreen
+import com.sakume.personalfinance.ui.screens.HomeRoute
 import com.sakume.personalfinance.ui.screens.InvestmentScreen
 import com.sakume.personalfinance.ui.screens.SettingsScreen
 import com.sakume.personalfinance.ui.theme.SakuMeTheme
 import com.sakume.personalfinance.ui.theme.Paper
 import kotlinx.coroutines.launch
-import java.util.Calendar
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
+import com.sakume.personalfinance.data.CategoryEntity
+import com.sakume.personalfinance.ui.screens.CategoriesScreen
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.sakume.personalfinance.ui.theme.Ink
-import com.sakume.personalfinance.ui.theme.Muted
+import com.sakume.personalfinance.ui.components.LocalBottomBarInset
+import com.sakume.personalfinance.ui.dialogs.DialogHost
+import com.sakume.personalfinance.ui.dialogs.DialogState
+import com.sakume.personalfinance.ui.dialogs.DialogStateSaver
+import com.sakume.personalfinance.ui.dialogs.rememberBackupFlow
+import com.sakume.personalfinance.ui.dialogs.dialogForQuickAction
+
+private val BackStackSaver = listSaver<SnapshotStateList<String>, String>(
+    save = { it.toList() },
+    restore = { it.toMutableStateList() }
+)
+
+private const val TAB_STATE_PREFIX = "tab:"
 
 @Composable
 fun FinanceApp(
     vm: FinanceViewModel,
     requestedTab: String? = null,
+    onStatusBarOverDark: (Boolean) -> Unit = {},
     onTabHandled: () -> Unit = {}
 ) {
-    val accounts by vm.accounts.collectAsState()
-    val transactions by vm.transactions.collectAsState()
-    val bills by vm.bills.collectAsState()
-    val investments by vm.investments.collectAsState()
-    val holdings by vm.holdings.collectAsState()
-    val debts by vm.debts.collectAsState()
-    val schedules by vm.schedules.collectAsState()
-    val salaries by vm.salaries.collectAsState()
-    var tab by remember { mutableStateOf("Home") }
-    var subScreen by remember { mutableStateOf<String?>(null) }
-    var historyAccountId by remember { mutableStateOf<String?>(null) }
-    var historyFilter by remember { mutableStateOf<HistoryFilter?>(null) }
-    
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val categoriesById = remember(categories) { categories.associateBy { it.id } }
+    androidx.compose.runtime.CompositionLocalProvider(LocalCategories provides categoriesById) {
+        FinanceAppContent(vm, categories, requestedTab, onStatusBarOverDark, onTabHandled)
+    }
+}
+
+@Composable
+private fun FinanceAppContent(
+    vm: FinanceViewModel,
+    categories: List<CategoryEntity>,
+    requestedTab: String?,
+    onStatusBarOverDark: (Boolean) -> Unit,
+    onTabHandled: () -> Unit
+) {
+    val accounts by vm.accounts.collectAsStateWithLifecycle()
+    val bills by vm.bills.collectAsStateWithLifecycle()
+    val investments by vm.investments.collectAsStateWithLifecycle()
+    val holdings by vm.holdings.collectAsStateWithLifecycle()
+    val debts by vm.debts.collectAsStateWithLifecycle()
+    val schedules by vm.schedules.collectAsStateWithLifecycle()
+    val salaries by vm.salaries.collectAsStateWithLifecycle()
+    val lockedTxIds = remember(bills, debts) {
+        (bills.mapNotNull { it.paymentTransactionId } + debts.mapNotNull { it.paymentTransactionId }).toSet()
+    }
+    var tab by rememberSaveable { mutableStateOf("Home") }
+    val backStack = rememberSaveable(saver = BackStackSaver) { mutableStateListOf<String>() }
+    val subScreen: String? = backStack.lastOrNull()
+    val screenStates = rememberSaveableStateHolder()
+
+    fun navigateTo(route: String) {
+        if (backStack.lastOrNull() != route) backStack.add(route)
+    }
+
+    fun navigateBack() {
+        if (backStack.isNotEmpty()) screenStates.removeState(backStack.removeAt(backStack.lastIndex))
+    }
+
+    fun resetNavigation() {
+        backStack.forEach { screenStates.removeState(it) }
+        backStack.clear()
+    }
+
+    var homeBarDark by remember { mutableStateOf(true) }
+    val statusBarView = LocalView.current
+    val barOverDark = tab == "Home" && subScreen == null && homeBarDark
+
+    LaunchedEffect(barOverDark) {
+        onStatusBarOverDark(barOverDark)
+    }
+
+    SideEffect {
+        val window = statusBarView.context.findHostActivity()?.window
+        if (window != null) {
+            WindowCompat.getInsetsController(window, statusBarView).isAppearanceLightStatusBars = !barOverDark
+        }
+    }
+
+    var historyAccountId by rememberSaveable { mutableStateOf<String?>(null) }
+    var historyFilter by rememberSaveable(stateSaver = HistoryFilterSaver) { mutableStateOf<HistoryFilter?>(null) }
+
     var analyticsPeriodIndex by rememberSaveable { mutableStateOf(0) }
     val analyticsListState = rememberLazyListState()
-    var billsProviderFilter by remember { mutableStateOf("Semua") }
-    var debtFilter by remember { mutableStateOf("Semua") }
+    var billsProviderFilter by rememberSaveable { mutableStateOf("Semua") }
+    var debtFilter by rememberSaveable { mutableStateOf("Semua") }
     var investSegment by rememberSaveable { mutableStateOf<Int?>(null) }
-    var dialog by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf("") }
-    var importResult by remember { mutableStateOf("") }
-    var backupRefresh by remember { mutableStateOf(0) }
+    var dialog by rememberSaveable(stateSaver = DialogStateSaver) { mutableStateOf<DialogState>(DialogState.None) }
+    var error by rememberSaveable { mutableStateOf("") }
+    val backup = rememberBackupFlow(
+        vm = vm,
+        currentDialog = { dialog },
+        showDialog = { dialog = it }
+    )
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val investGoals = investments.filter { !it.archived && it.isGoal }
@@ -106,15 +156,14 @@ fun FinanceApp(
     LaunchedEffect(requestedTab) {
         val t = requestedTab
         if (t != null) {
-            if (t in setOf("Home", "Analisis", "Bills", "Invest", "More")) {
-                if (t == "More") {
-                    
+            if (t in setOf("Home", "Analisis", "Bills", "Invest", "Debts", "More")) {
+                if (t == "Debts" || t == "More") {
                     investSegment = 2
                     tab = "Invest"
                 } else {
                     tab = t
                 }
-                subScreen = null
+                resetNavigation()
                 if (t == "Bills") billsProviderFilter = "Semua"
             }
             onTabHandled()
@@ -128,37 +177,17 @@ fun FinanceApp(
         }
     }
 
-    BackHandler(enabled = subScreen != null || tab != "Home") {
-        when {
-            subScreen != null -> subScreen = null
-            tab != "Home" -> tab = "Home"
-        }
+    LaunchedEffect(dialog) {
+        if (dialog == DialogState.EnterBackupPassword && backup.pendingRestoreText == null) dialog = DialogState.None
     }
 
-    fun shareBackup() {
-        scope.launch {
-            try {
-                val text = vm.exportJson()
-                val file = File(context.cacheDir, "sakume_backup_${System.currentTimeMillis()}.json")
-                file.writeText(text)
-                val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
-                val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = "application/json"
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    putExtra(Intent.EXTRA_SUBJECT, "Backup SakuMe")
-                    putExtra(Intent.EXTRA_TEXT, "Backup data SakuMe")
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                context.startActivity(Intent.createChooser(intent, "Bagikan backup SakuMe"))
-            } catch (e: Exception) {
-                importResult = "Gagal membagikan backup: ${e.message}"
-            }
-        }
+    BackHandler(enabled = backStack.isNotEmpty() || tab != "Home") {
+        if (backStack.isNotEmpty()) navigateBack() else tab = "Home"
     }
 
     val notifPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) {  }
+    ) { }
 
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33) {
@@ -167,897 +196,267 @@ fun FinanceApp(
         vm.processDueSchedules { result -> Notify.scheduleResult(context, result) }
     }
 
-    fun restoreFromText(text: String, legacy: Boolean) {
-        vm.importJson(
-            json = text,
-            onDone = { note ->
-                backupRefresh++
-                importResult = (if (legacy) "Data lama berhasil diimpor. " else "Backup berhasil dipulihkan. ") + note
-            },
-            error = { err -> importResult = "Gagal mengimpor: $err" }
-        )
+    LaunchedEffect(Unit) {
+        vm.errors.collect { message -> error = message }
     }
 
-    val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) scope.launch {
-            try {
-                val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
-                restoreFromText(text, BackupCodec.isLegacySakuMe(text))
-            } catch (e: Exception) {
-                importResult = "Gagal membaca file: ${e.message}"
-            }
-        }
-    }
-
-    val folderLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocumentTree()
-    ) { uri ->
-        if (uri != null) {
-            try {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                )
-                AppPrefs.setAutoBackupFolder(context, uri.toString())
-                scope.launch {
-                    val r = BackupManager.runBackup(context, force = true, source = "manual")
-                    backupRefresh++
-                    importResult = when {
-                        r.status == BackupManager.Status.FAILED -> "Folder dipilih, tetapi backup gagal: ${r.message}"
-                        r.folderError != null -> r.folderError ?: ""
-                        else -> "Folder dipilih. Backup tersalin ke folder tersebut."
-                    }
-                }
-            } catch (e: Exception) {
-                importResult = "Folder tidak bisa dipakai: ${e.message}"
-            }
-        }
-    }
+    val density = LocalDensity.current
+    var bottomBarInset by remember { mutableStateOf(0.dp) }
 
     SakuMeTheme {
         Scaffold(
             containerColor = Paper,
-            bottomBar = {
-                SakuMeBottomBar(
-                    selected = tab,
-                    investSegment = activeInvestSegment,
-                    onQuickAction = { key -> dialog = key },
-                    onSelect = { label ->
-                        tab = label
-                        subScreen = null
-                        if (label == "Bills") billsProviderFilter = "Semua"
-                    }
-                )
-            },
             content = { padding ->
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(padding)
                 ) {
-                    if (subScreen == "settings") {
-                        SettingsScreen(
-                            salaries = salaries,
-                            accounts = accounts,
-                            onBack = { subScreen = null },
-                            onOpenBackup = { subScreen = "backup" },
-                            onAddSalary = { dialog = "salary" },
-                            onEditSalary = { s -> dialog = "editsalary:${s.id}" },
-                            onToggleSalary = { s, on -> vm.setSalaryEnabled(s.id, on) },
-                            onDeleteSalary = { s -> dialog = "deletesalary:${s.id}" }
-                        )
-                    } else if (subScreen == "txHistory") {
-                        TransactionHistoryScreen(
-                            accounts = accounts,
-                            tx = transactions,
-                            onBack = { subScreen = null; historyAccountId = null; historyFilter = null },
-                            accountFilter = historyAccountId,
-                            initialFilter = historyFilter,
-                            onDeleteMany = { ids ->
-                                dialog = "deletetxmany:${ids.joinToString(",")}"
-                            }
-                        )
-                    } else if (subScreen == "backup") {
-                        BackupScreen(
-                            refreshKey = backupRefresh,
-                            onBack = { subScreen = null; historyAccountId = null },
-                            onExport = { shareBackup() },
-                            onImport = { importLauncher.launch(arrayOf("application/json", "text/plain", "text/*", "*/*")) },
-                            onBackupNow = {
-                                vm.backupNow { r ->
-                                    backupRefresh++
-                                    importResult = when (r.status) {
-                                        BackupManager.Status.SAVED ->
-                                            if (r.folderError != null) "Backup tersimpan di app, tetapi folder gagal: ${r.folderError}"
-                                            else "Backup berhasil disimpan."
-                                        BackupManager.Status.SKIPPED -> r.message
-                                        BackupManager.Status.FAILED -> "Backup gagal: ${r.message}"
-                                    }
-                                }
-                            },
-                            onPickFolder = { folderLauncher.launch(null) },
-                            onClearFolder = {
-                                AppPrefs.setAutoBackupFolder(context, null)
-                                backupRefresh++
-                            },
-                            onRestore = { entry ->
-                                scope.launch {
-                                    try {
-                                        val text = BackupManager.readText(context, entry)
-                                        restoreFromText(text, BackupCodec.isLegacySakuMe(text))
-                                    } catch (e: Exception) {
-                                        importResult = "Gagal membaca backup: ${e.message}"
-                                    }
-                                }
-                            },
-                            onDeleteEntry = { entry ->
-                                scope.launch {
-                                    try {
-                                        BackupManager.delete(context, entry)
-                                    } catch (e: Exception) {
-                                        importResult = "Gagal menghapus: ${e.message}"
-                                    }
-                                    backupRefresh++
-                                }
-                            }
-                        )
-                    } else if (subScreen == "manageAccounts") {
-                        ManageAccountsScreen(
-                            accounts = accounts,
-                            tx = transactions,
-                            onAdd = { dialog = "account" },
-                            onTransfer = { dialog = "transfer" },
-                            onAddTx = { dialog = "transaction" },
-                            onAccountClick = { account -> historyAccountId = account.id; subScreen = "txHistory" },
-                            onCash = { dialog = "cash" },
-                            onRename = { a -> dialog = "renameaccount:${a.id}" },
-                            onDelete = { a -> dialog = "deleteaccount:${a.id}" },
-                            onReorder = { ids -> vm.reorderAccounts(ids) },
-                            onBack = { subScreen = null }
-                        )
-                    } else when (tab) {
-                        "Home" -> HomeScreen(
-                            accounts = accounts,
-                            tx = transactions,
-                            bills = bills,
-                            investments = investments,
-                            debts = debts,
-                            onAction = { action ->
-                                when {
-                                    action == "history:income" || action == "history:expense" -> {
-                                        val income = action == "history:income"
-                                        historyAccountId = null
-                                        historyFilter = HistoryFilter(
-                                            type = if (income) "income" else "expense",
-                                            startMillis = startOfMonthMillis(),
-                                            title = if (income) "Dana masuk bulan ini" else "Dana keluar bulan ini"
-                                        )
-                                        subScreen = "txHistory"
-                                    }
-                                    action == "accounts" -> subScreen = "manageAccounts"
-                                    action.startsWith("accountHistory:") -> {
-                                        historyAccountId = action.removePrefix("accountHistory:")
-                                        subScreen = "txHistory"
-                                    }
-                                    action == "cashHistory" -> {
-                                        val cash = accounts.firstOrNull { isCashAccount(it) }
-                                        if (cash != null) {
-                                            historyAccountId = cash.id
-                                            subScreen = "txHistory"
-                                        } else {
-                                            subScreen = "manageAccounts"
+                    CompositionLocalProvider(LocalBottomBarInset provides bottomBarInset) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            screenStates.SaveableStateProvider(subScreen ?: (TAB_STATE_PREFIX + tab)) {
+                                if (subScreen == "settings") {
+                                    SettingsScreen(
+                                        salaries = salaries,
+                                        accounts = accounts,
+                                        onBack = { navigateBack() },
+                                        onOpenBackup = { navigateTo("backup") },
+                                        onOpenCategories = { navigateTo("categories") },
+                                        onAddSalary = { dialog = DialogState.AddSalary },
+                                        onEditSalary = { s -> dialog = DialogState.EditSalary(s.id) },
+                                        onToggleSalary = { s, on -> vm.setSalaryEnabled(s.id, on) },
+                                        onDeleteSalary = { s -> dialog = DialogState.DeleteSalary(s.id) }
+                                    )
+                                } else if (subScreen == "categories") {
+                                    val usage by vm.categoryUsage.collectAsStateWithLifecycle()
+                                    CategoriesScreen(
+                                        categories = categories,
+                                        usage = usage,
+                                        onBack = { navigateBack() },
+                                        onAdd = { n, k, i, c -> vm.addCategory(n, k, i, c) { error = it } },
+                                        onUpdate = { id, n, i, c -> vm.updateCategory(id, n, i, c) { error = it } },
+                                        onDelete = { id -> vm.deleteCategory(id) { error = it } }
+                                    )
+                                } else if (subScreen == "txHistory") {
+                                    TransactionHistoryScreen(
+                                        vm = vm,
+                                        accounts = accounts,
+                                        onBack = { navigateBack() },
+                                        accountFilter = historyAccountId,
+                                        initialFilter = historyFilter,
+                                        onDeleteMany = { ids ->
+                                            dialog = DialogState.DeleteTransactions(ids)
+                                        },
+                                        lockedTxIds = lockedTxIds,
+                                        onEditTransaction = { tx -> dialog = DialogState.EditTransaction(tx.id) },
+                                        onDeleteTransaction = { tx -> dialog = DialogState.DeleteTransaction(tx.id) }
+                                    )
+                                } else if (subScreen == "backup") {
+                                    BackupScreen(
+                                        refreshKey = backup.refreshKey,
+                                        onBack = { navigateBack() },
+                                        onExport = { backup.requestExport() },
+                                        onSetPassword = { backup.requestSetPassword() },
+                                        onImport = { backup.launchImport() },
+                                        onBackupNow = { backup.backupNow() },
+                                        onPickFolder = { backup.launchFolderPicker() },
+                                        onClearFolder = { backup.clearFolder() },
+                                        onRestore = { entry -> backup.restoreEntry(entry) },
+                                        onDeleteEntry = { entry -> backup.deleteEntry(entry) }
+                                    )
+                                } else if (subScreen == "manageAccounts") {
+                                    val txCountByAccount by vm.transactionCountByAccount.collectAsStateWithLifecycle()
+                                    ManageAccountsScreen(
+                                        accounts = accounts,
+                                        txCountByAccount = txCountByAccount,
+                                        onAdd = { dialog = DialogState.AddAccount },
+                                        onTransfer = { dialog = DialogState.Transfer },
+                                        onAddTx = { dialog = DialogState.AddTransaction },
+                                        onAccountClick = { account -> historyAccountId = account.id; navigateTo("txHistory") },
+                                        onCash = { dialog = DialogState.Cash },
+                                        onRename = { a -> dialog = DialogState.RenameAccount(a.id) },
+                                        onDelete = { a -> dialog = DialogState.DeleteAccount(a.id) },
+                                        onReorder = { ids -> vm.reorderAccounts(ids) },
+                                        onBack = { navigateBack() }
+                                    )
+                                } else when (tab) {
+                                    "Home" -> HomeRoute(
+                                        vm = vm,
+                                        onStatusBarDark = { homeBarDark = it },
+                                        accounts = accounts,
+                                        bills = bills,
+                                        investments = investments,
+                                        debts = debts,
+                                        onAction = { action ->
+                                            when {
+                                                action == "history:income" || action == "history:expense" -> {
+                                                    val income = action == "history:income"
+                                                    historyAccountId = null
+                                                    historyFilter = HistoryFilter(
+                                                        type = if (income) "income" else "expense",
+                                                        startMillis = startOfMonthMillis(),
+                                                        title = if (income) "Dana masuk bulan ini" else "Dana keluar bulan ini"
+                                                    )
+                                                    navigateTo("txHistory")
+                                                }
+                                                action == "accounts" -> navigateTo("manageAccounts")
+                                                action.startsWith("accountHistory:") -> {
+                                                    historyAccountId = action.removePrefix("accountHistory:")
+                                                    navigateTo("txHistory")
+                                                }
+                                                action == "cashHistory" -> {
+                                                    val cash = accounts.firstOrNull { isCashAccount(it) }
+                                                    if (cash != null) {
+                                                        historyAccountId = cash.id
+                                                        navigateTo("txHistory")
+                                                    } else {
+                                                        navigateTo("manageAccounts")
+                                                    }
+                                                }
+                                                action == "bills" -> {
+                                                    billsProviderFilter = "Semua"
+                                                    tab = "Bills"
+                                                }
+                                                action.startsWith("bills:") -> {
+                                                    billsProviderFilter = action.removePrefix("bills:")
+                                                    tab = "Bills"
+                                                }
+                                                action == "invest" -> {
+                                                    investSegment = 1
+                                                    tab = "Invest"
+                                                }
+                                                action == "invest:goals" -> {
+                                                    investSegment = 0
+                                                    tab = "Invest"
+                                                }
+                                                action == "more:piutang" -> {
+                                                    debtFilter = "Piutang"
+                                                    investSegment = 2
+                                                    tab = "Invest"
+                                                }
+                                                action == "more:utang" -> {
+                                                    debtFilter = "Utang"
+                                                    investSegment = 2
+                                                    tab = "Invest"
+                                                }
+                                                else -> dialog = dialogForQuickAction(action)
+                                            }
+                                        },
+                                        onOpenSettings = { navigateTo("settings") },
+                                        onSeeAllTx = {
+                                            historyAccountId = null
+                                            historyFilter = null
+                                            navigateTo("txHistory")
                                         }
-                                    }
-                                    action == "bills" -> {
-                                        billsProviderFilter = "Semua"
-                                        tab = "Bills"
-                                    }
-                                    action.startsWith("bills:") -> {
-                                        billsProviderFilter = action.removePrefix("bills:")
-                                        tab = "Bills"
-                                    }
-                                    action == "invest" -> {
-                                        investSegment = 1
-                                        tab = "Invest"
-                                    }
-                                    action == "invest:goals" -> {
-                                        investSegment = 0
-                                        tab = "Invest"
-                                    }
-                                    action == "more:piutang" -> {
-                                        debtFilter = "Piutang"
-                                        investSegment = 2
-                                        tab = "Invest"
-                                    }
-                                    action == "more:utang" -> {
-                                        debtFilter = "Utang"
-                                        investSegment = 2
-                                        tab = "Invest"
-                                    }
-                                    else -> dialog = action
+                                    )
+                                    "Analisis" -> AnalyticsRoute(
+                                        vm = vm,
+                                        accounts = accounts,
+                                        bills = bills,
+                                        debts = debts,
+                                        onManageAccounts = { navigateTo("manageAccounts") },
+                                        onOpenHistory = { f ->
+                                            historyAccountId = null
+                                            historyFilter = f
+                                            navigateTo("txHistory")
+                                        },
+                                        onOpenDebts = { filter ->
+                                            debtFilter = filter
+                                            resetNavigation()
+                                            investSegment = 2
+                                            tab = "Invest"
+                                        },
+                                        periodIndex = analyticsPeriodIndex,
+                                        onPeriodIndexChange = { analyticsPeriodIndex = it },
+                                        listState = analyticsListState
+                                    )
+                                    "Bills" -> BillsScreen(
+                                        bills = bills,
+                                        accounts = accounts,
+                                        initialProvider = billsProviderFilter,
+                                        onPay = { b -> dialog = DialogState.PayBill(b.id) },
+                                        onPayMonth = { list -> dialog = DialogState.PayBills(list.map { it.id }) },
+                                        onDelete = { b -> dialog = DialogState.DeleteBill(b.id) },
+                                        onDeleteMany = { ids, onResult ->
+                                            vm.deleteBills(
+                                                ids,
+                                                error = { msg -> error = msg; onResult(false) },
+                                                onSuccess = { onResult(true) }
+                                            )
+                                        },
+                                        onUnpay = { b -> dialog = DialogState.UnpayBill(b.id) }
+                                    )
+                                    "Invest" -> InvestmentScreen(
+                                        items = investments,
+                                        accounts = accounts,
+                                        schedules = schedules,
+                                        holdings = holdings,
+                                        segment = activeInvestSegment,
+                                        onSegmentChange = { investSegment = it },
+                                        onAdd = { dialog = DialogState.AddInvestment },
+                                        onAddGoal = { dialog = DialogState.AddGoal },
+                                        onEditGoal = { a -> dialog = DialogState.EditGoal(a.id) },
+                                        onAddHolding = { a -> dialog = DialogState.AddHolding(a.id) },
+                                        onDeleteHolding = { h -> dialog = DialogState.DeleteHolding(h.id) },
+                                        onContribute = { a -> dialog = DialogState.Contribute(a.id) },
+                                        onWithdraw = { a -> dialog = DialogState.Withdraw(a.id) },
+                                        onSchedule = { a -> dialog = DialogState.WeeklySchedule(a.id) },
+                                        onToggleSchedule = { s, on -> vm.setScheduleEnabled(s.id, on) },
+                                        onDeleteSchedule = { s -> vm.deleteSchedule(s.id) },
+                                        onEdit = { a -> dialog = DialogState.EditInvestment(a.id) },
+                                        onDelete = { a -> dialog = DialogState.DeleteInvestment(a.id) },
+                                        debts = debts,
+                                        debtFilter = debtFilter,
+                                        onDebtFilterChange = { debtFilter = it },
+                                        onAddDebt = { dialog = DialogState.AddDebt },
+                                        onPaidDebt = { d -> dialog = DialogState.PayDebt(d.id) },
+                                        onUnpaidDebt = { d -> vm.markDebtUnpaid(d) { error = it } },
+                                        onEditDebt = { d -> dialog = DialogState.EditDebt(d.id) },
+                                        onDeleteDebt = { d -> dialog = DialogState.DeleteDebt(d.id) }
+                                    )
                                 }
-                            },
-                            onOpenSettings = { subScreen = "settings" },
-                            onSeeAllTx = {
-                                
-                                historyAccountId = null
-                                historyFilter = null
-                                subScreen = "txHistory"
                             }
-                        )
-                        "Analisis" -> AnalyticsScreen(
-                            accounts = accounts,
-                            tx = transactions,
-                            bills = bills,
-                            debts = debts,
-                            onManageAccounts = { subScreen = "manageAccounts" },
-                            onOpenHistory = { f ->
-                                historyAccountId = null
-                                historyFilter = f
-                                subScreen = "txHistory"
-                            },
-                            onOpenDebts = { filter ->
-                                debtFilter = filter
-                                subScreen = null
-                                investSegment = 2
-                                tab = "Invest"
-                            },
-                            periodIndex = analyticsPeriodIndex,
-                            onPeriodIndexChange = { analyticsPeriodIndex = it },
-                            listState = analyticsListState
-                        )
-                        "Bills" -> BillsScreen(
-                            bills = bills,
-                            accounts = accounts,
-                            initialProvider = billsProviderFilter,
-                            onPay = { b -> dialog = "paybill:${b.id}" },
-                            onPayMonth = { list -> dialog = "paymany:${list.joinToString(",") { it.id }}" },
-                            onDelete = { b -> dialog = "deletebill:${b.id}" },
-                            onUnpay = { b -> dialog = "unpaybill:${b.id}" }
-                        )
-                        "Invest" -> InvestmentScreen(
-                            items = investments,
-                            accounts = accounts,
-                            schedules = schedules,
-                            holdings = holdings,
-                            segment = activeInvestSegment,
-                            onSegmentChange = { investSegment = it },
-                            onAdd = { dialog = "investment" },
-                            onAddGoal = { dialog = "goal" },
-                            onEditGoal = { a -> dialog = "editgoal:${a.id}" },
-                            onAddHolding = { a -> dialog = "addholding:${a.id}" },
-                            onDeleteHolding = { h -> dialog = "delholding:${h.id}" },
-                            onContribute = { a -> dialog = "contribute:${a.id}" },
-                            onWithdraw = { a -> dialog = "withdraw:${a.id}" },
-                            onSchedule = { a -> dialog = "schedule:${a.id}" },
-                            onToggleSchedule = { s, on -> vm.setScheduleEnabled(s.id, on) },
-                            onDeleteSchedule = { s -> vm.deleteSchedule(s.id) },
-                            onEdit = { a -> dialog = "editinvest:${a.id}" },
-                            onDelete = { a -> dialog = "deleteinvest:${a.id}" },
-                            debts = debts,
-                            debtFilter = debtFilter,
-                            onDebtFilterChange = { debtFilter = it },
-                            onAddDebt = { dialog = "debt" },
-                            onPaidDebt = { d -> dialog = "paydebt:${d.id}" },
-                            onUnpaidDebt = { d -> vm.markDebtUnpaid(d) { error = it } },
-                            onEditDebt = { d -> dialog = "editdebt:${d.id}" },
-                            onDeleteDebt = { d -> dialog = "deletedebt:${d.id}" }
-                        )
+                        }
                     }
+                    SakuMeBottomBar(
+                        selected = tab,
+                        investSegment = activeInvestSegment,
+                        onQuickAction = { key -> dialog = dialogForQuickAction(key) },
+                        onSelect = { label ->
+                            tab = label
+                            resetNavigation()
+                            if (label == "Bills") billsProviderFilter = "Semua"
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .onSizeChanged { bottomBarInset = with(density) { it.height.toDp() } }
+                    )
                 }
             }
         )
 
-        if (importResult.isNotBlank()) {
-            MessageDialog("Backup", importResult) { importResult = "" }
+        if (backup.importResult.isNotBlank()) {
+            MessageDialog("Backup", backup.importResult) { backup.importResult = "" }
         }
         if (error.isNotBlank()) {
             MessageDialog("Tidak dapat memproses", error) { error = "" }
         }
 
-        when {
-            dialog == "account" -> FormDialog(
-                title = "Tambah rekening",
-                fields = listOf("Nama rekening", "Saldo awal"),
-                options = listOf("Cash", "E-Wallet", "Bank"),
-                optionLabel = "Tipe rekening",
-                onDismiss = { dialog = "" }
-            ) { v ->
-                val balance = v[1].filter { it.isDigit() }.toLongOrNull() ?: 0L
-                if (v[0].isBlank()) error = "Nama rekening wajib diisi"
-                else {
-                    vm.addAccount(v[0], v.getOrElse(2) { "Cash" }, balance) { error = it }
-                    dialog = ""
-                }
-            }
-
-            dialog == "transaction" -> FormDialog(
-                title = "Transaksi baru",
-                fields = listOf("Nominal", "Catatan"),
-                options = listOf("expense", "income"),
-                optionLabel = "",
-                optionBeforeField = 0,
-                optionDisplay = { if (it == "expense") "Pengeluaran" else "Pemasukan" },
-                extraOptions = accounts.map { it.name },
-                extraOptionSecondary = { n -> accounts.firstOrNull { it.name == n }?.let { rupiah(it.balance) } },
-                extraOptionLabel = "Rekening",
-                requiredFields = setOf(1),
-                onDismiss = { dialog = "" }
-            ) { v ->
-                val amount = (v[0].filter { it.isDigit() }.toLongOrNull() ?: 0L) * AppPrefs.multiplier(AppPrefs.trailingZeros(context))
-                val type = v.getOrElse(2) { "expense" }
-                val accName = v.getOrElse(3) { accounts.firstOrNull()?.name.orEmpty() }
-                val acc = accounts.firstOrNull { it.name == accName }
-                val note = v.getOrElse(1) { "" }
-                when {
-                    accounts.isEmpty() -> error = "Tambahkan rekening terlebih dahulu"
-                    acc == null -> error = "Pilih rekening"
-                    amount <= 0 -> error = "Nominal harus lebih dari nol"
-                    else -> {
-                        vm.addTransaction(
-                            type,
-                            amount,
-                            note.ifBlank { if (type == "income") "Pemasukan" else "Pengeluaran" },
-                            acc.id,
-                            System.currentTimeMillis(),
-                            note
-                        ) { error = it }
-                        dialog = ""
-                    }
-                }
-            }
-
-            dialog == "transfer" -> FormDialog(
-                title = "Transfer saldo",
-                fields = listOf("Nominal", "Catatan (opsional)"),
-                options = accounts.map { it.name },
-                optionSecondary = { n -> accounts.firstOrNull { it.name == n }?.let { rupiah(it.balance) } },
-                optionLabel = "Dari rekening",
-                extraOptions = accounts.map { it.name },
-                extraOptionSecondary = { n -> accounts.firstOrNull { it.name == n }?.let { rupiah(it.balance) } },
-                extraOptionLabel = "Ke rekening",
-                onDismiss = { dialog = "" }
-            ) { v ->
-                val amount = (v[0].filter { it.isDigit() }.toLongOrNull() ?: 0L) * AppPrefs.multiplier(AppPrefs.trailingZeros(context))
-                val from = accounts.firstOrNull { it.name == v.getOrElse(2) { "" } }
-                val to = accounts.firstOrNull { it.name == v.getOrElse(3) { "" } }
-                when {
-                    accounts.size < 2 -> error = "Butuh minimal dua rekening"
-                    from == null || to == null -> error = "Pilih rekening asal dan tujuan"
-                    from.id == to.id -> error = "Rekening asal dan tujuan harus berbeda"
-                    amount <= 0 -> error = "Nominal harus lebih dari nol"
-                    else -> {
-                        vm.transfer(from.id, to.id, amount, v.getOrElse(1) { "" }) { error = it }
-                        dialog = ""
-                    }
-                }
-            }
-
-            dialog == "cash" -> CashTransferDialog(
-                accounts = accounts,
-                isCash = { isCashAccount(it) },
-                onDismiss = { dialog = "" }
-            ) { isWithdraw, otherAccount, cashAccount, amount, note ->
-                if (isWithdraw) {
-                    vm.withdrawCash(otherAccount.id, cashAccount.id, amount, note.ifBlank { "Tarik tunai" }) { error = it }
-                } else {
-                    vm.depositCash(cashAccount.id, otherAccount.id, amount, note.ifBlank { "Setor tunai" }) { error = it }
-                }
-                dialog = ""
-            }
-
-            dialog == "bill" -> FormDialog(
-                title = "Tambah tagihan",
-                fields = listOf("Provider", "Nama item", "Total nominal"),
-                options = listOf("1", "3", "6", "9", "12"),
-                optionLabel = "Tenor (bulan)",
-                optionDisplay = { "$it bulan" },
-                fieldSuggestions = mapOf(
-                    0 to bills.map { it.provider }.distinct().sorted()
-                ),
-                requiredFields = setOf(1),
-                includeDueDate = true,
-                dueDateLabel = "Mulai / jatuh tempo pertama",
-                onDismiss = { dialog = "" }
-            ) { v ->
-                val total = v[2].filter { it.isDigit() }.toLongOrNull() ?: 0L
-                val due = v.getOrElse(3) { "" }.toLongOrNull()
-                val tenor = v.getOrElse(4) { "1" }.toIntOrNull() ?: 1
-                if (v[0].isBlank() || v[1].isBlank()) error = "Provider dan nama item wajib diisi"
-                else if (total <= 0) error = "Nominal harus lebih dari nol"
-                else if (due == null) error = "Pilih tanggal jatuh tempo"
-                else {
-                    vm.addBill(v[0], v[1], total, due, tenor) { error = it }
-                    dialog = ""
-                }
-            }
-
-            dialog.startsWith("paybill:") -> {
-                val bill = bills.firstOrNull { it.id == dialog.substringAfter(":") }
-                AccountPickerDialog("Bayar tagihan", accounts, { dialog = "" }) { acc ->
-                    bill?.let { vm.payBill(it, acc.id) { error = it } }
-                    dialog = ""
-                }
-            }
-
-            dialog.startsWith("paymany:") -> {
-                val ids = dialog.substringAfter(":").split(",").filter { it.isNotBlank() }
-                AccountPickerDialog("Bayar tagihan bulan ini", accounts, { dialog = "" }) { acc ->
-                    vm.payBills(bills.filter { it.id in ids }, acc.id) { error = it }
-                    dialog = ""
-                }
-            }
-
-            dialog.startsWith("deletebill:") -> ConfirmDialog(
-                title = "Hapus tagihan ini?",
-                confirm = {
-                    val id = dialog.substringAfter(":")
-                    bills.firstOrNull { it.id == id }?.let { vm.deleteBill(it) }
-                    dialog = ""
-                },
-                cancel = { dialog = "" }
-            )
-
-            dialog.startsWith("unpaybill:") -> ConfirmDialog(
-                title = "Batalkan pembayaran?",
-                confirm = {
-                    val id = dialog.substringAfter(":")
-                    bills.firstOrNull { it.id == id }?.let { b ->
-                        vm.unpayBill(b) { error = it }
-                    }
-                    dialog = ""
-                },
-                cancel = { dialog = "" }
-            )
-
-            dialog == "investment" -> FormDialog(
-                title = "Platform investasi",
-                fields = listOf("Nama platform (mis. Pluang, Bybit)", "Target (opsional)"),
-                options = emptyList(),
-                onDismiss = { dialog = "" }
-            ) { v ->
-                if (v[0].isBlank()) error = "Nama aset wajib diisi"
-                else {
-                    vm.addInvestment(v[0], v[1].filter { it.isDigit() }.toLongOrNull())
-                    dialog = ""
-                }
-            }
-
-            dialog == "goal" -> FormDialog(
-                title = "Goal tabungan baru",
-                fields = listOf("Nama goal (mis. Liburan Bali)", "Target"),
-                options = GOAL_CATEGORIES,
-                optionLabel = "Kategori",
-                optionsAsChips = true,
-                includeDueDate = true,
-                dueDateOptional = true,
-                dueDateLabel = "Tenggat (opsional)",
-                requiredFields = setOf(0),
-                onDismiss = { dialog = "" }
-            ) { v ->
-                val target = v[1].filter { it.isDigit() }.toLongOrNull() ?: 0L
-                val due = v.getOrNull(2)?.toLongOrNull()
-                val category = v.getOrElse(3) { "Lainnya" }
-                when {
-                    v[0].isBlank() -> error = "Nama goal wajib diisi"
-                    target <= 0 -> error = "Target harus lebih dari nol"
-                    else -> {
-                        vm.addGoal(v[0], target, due, category) { error = it }
-                        dialog = ""
-                    }
-                }
-            }
-
-            dialog.startsWith("editgoal:") -> {
-                val goal = investments.firstOrNull { it.id == dialog.substringAfter(":") && it.isGoal }
-                if (goal == null) {
-                    dialog = ""
-                } else {
-                    FormDialog(
-                        title = "Ubah goal",
-                        fields = listOf("Nama goal", "Target"),
-                        options = GOAL_CATEGORIES,
-                        optionLabel = "Kategori",
-                        optionsAsChips = true,
-                        initialOptionIndex = GOAL_CATEGORIES.indexOf(goal.category).coerceAtLeast(0),
-                        includeDueDate = true,
-                        dueDateOptional = true,
-                        dueDateLabel = "Tenggat (opsional)",
-                        initialDueDateMillis = goal.deadlineMillis,
-                        initialValues = listOf(goal.name, goal.target?.toString().orEmpty()),
-                        requiredFields = setOf(0),
-                        onDismiss = { dialog = "" }
-                    ) { v ->
-                        val target = v[1].filter { it.isDigit() }.toLongOrNull() ?: 0L
-                        val due = v.getOrNull(2)?.toLongOrNull()
-                        val category = v.getOrElse(3) { goal.category }
-                        when {
-                            v[0].isBlank() -> error = "Nama goal wajib diisi"
-                            target <= 0 -> error = "Target harus lebih dari nol"
-                            else -> {
-                                vm.updateGoal(goal.id, v[0], target, due, category) { error = it }
-                                dialog = ""
-                            }
-                        }
-                    }
-                }
-            }
-
-            dialog.startsWith("editinvest:") -> {
-                val asset = investments.firstOrNull { it.id == dialog.substringAfter(":") }
-                if (asset == null) {
-                    dialog = ""
-                } else {
-                    FormDialog(
-                        title = "Edit platform",
-                        fields = listOf("Nama platform", "Target (opsional)"),
-                        options = emptyList(),
-                        initialValues = listOf(
-                            asset.name,
-                            asset.target?.toString().orEmpty()
-                        ),
-                        onDismiss = { dialog = "" }
-                    ) { v ->
-                        if (v[0].isBlank()) error = "Nama aset wajib diisi"
-                        else {
-                            vm.updateInvestment(
-                                asset.id,
-                                v[0],
-                                v[1].filter { it.isDigit() }.toLongOrNull()
-                            ) { error = it }
-                            dialog = ""
-                        }
-                    }
-                }
-            }
-
-            dialog.startsWith("schedule:") -> {
-                val asset = investments.firstOrNull { it.id == dialog.substringAfter(":") }
-                WeeklyScheduleDialog(
-                    title = if (asset?.isGoal == true) "Jadwal nabung mingguan" else "Jadwal setor mingguan",
-                    accounts = accounts,
-                    onDismiss = { dialog = "" }
-                ) { acc, amount, day ->
-                    when {
-                        asset == null -> error = "Aset tidak ditemukan"
-                        amount <= 0 -> error = "Nominal harus lebih dari nol"
-                        else -> {
-                            vm.addSchedule(asset.id, acc.id, amount, day) { error = it }
-                            dialog = ""
-                        }
-                    }
-                }
-            }
-
-            dialog.startsWith("withdraw:") -> {
-                val asset = investments.firstOrNull { it.id == dialog.substringAfter(":") }
-                val available = asset?.let { a ->
-                    a.value - holdings.filter { it.platformId == a.id }.sumOf { it.cost }
-                } ?: 0L
-                val isGoal = asset?.isGoal == true
-                InvestmentTransferDialog(
-                    title = if (isGoal) "Ambil dari ${asset?.name.orEmpty()}" else "Tarik investasi",
-                    accountLabel = "Ke rekening",
-                    accounts = accounts,
-                    infoText = if (isGoal) "Saldo tabungan: ${rupiah(available)}"
-                    else "Saldo tersedia di platform: ${rupiah(available)}",
-                    showFee = !isGoal,
-                    onDismiss = { dialog = "" }
-                ) { acc, amount, adminFee ->
-                    when {
-                        asset == null -> error = "Aset tidak ditemukan"
-                        amount <= 0 -> error = "Nominal harus lebih dari nol"
-                        amount > available -> error = "Maksimal $available"
-                        adminFee > amount -> error = "Biaya admin melebihi nominal tarik"
-                        else -> {
-                            vm.withdraw(asset.id, acc.id, amount, adminFee) { error = it }
-                            dialog = ""
-                        }
-                    }
-                }
-            }
-
-            dialog.startsWith("contribute:") -> {
-                val asset = investments.firstOrNull { it.id == dialog.substringAfter(":") }
-                val isGoal = asset?.isGoal == true
-                InvestmentTransferDialog(
-                    title = if (isGoal) "Nabung ke ${asset?.name.orEmpty()}" else "Setor investasi",
-                    accountLabel = "Dari rekening",
-                    accounts = accounts,
-                    showFee = !isGoal,
-                    onDismiss = { dialog = "" }
-                ) { acc, amount, adminFee ->
-                    when {
-                        asset == null -> error = "Aset tidak ditemukan"
-                        amount <= 0 -> error = "Nominal harus lebih dari nol"
-                        acc.balance < amount + adminFee -> error = "Saldo rekening tidak cukup"
-                        else -> {
-                            vm.contribute(asset.id, acc.id, amount, adminFee) { error = it }
-                            dialog = ""
-                        }
-                    }
-                }
-            }
-
-            dialog.startsWith("addholding:") -> {
-                val platform = investments.firstOrNull { it.id == dialog.substringAfter(":") }
-                FormDialog(
-                    title = "Tambah aset" + (platform?.let { " di ${it.name}" } ?: ""),
-                    fields = listOf("Nama aset (mis. BTC, VOO, AAPL)", "Modal"),
-                    moneyFields = setOf(1),
-                    manualMoneyFields = setOf(1),
-                    options = HOLDING_TYPES,
-                    optionLabel = "",
-                    optionBeforeField = 0,
-                    onDismiss = { dialog = "" }
-                ) { v ->
-                    val cost = v[1].filter { it.isDigit() }.toLongOrNull() ?: 0L
-                    when {
-                        platform == null -> error = "Platform tidak ditemukan"
-                        v[0].isBlank() -> error = "Nama aset wajib diisi"
-                        cost <= 0 -> error = "Nominal harus lebih dari nol"
-                        else -> {
-                            vm.addHolding(platform.id, v[0], v[2], cost) { error = it }
-                            dialog = ""
-                        }
-                    }
-                }
-            }
-
-            dialog.startsWith("delholding:") -> {
-                val holding = holdings.firstOrNull { it.id == dialog.substringAfter(":") }
-                ConfirmDialog(
-                    title = if (holding == null) "Hapus aset?"
-                    else "Hapus aset \"${holding.name}\"? Modal ${rupiah(holding.cost)} kembali menjadi saldo tersedia di platform.",
-                    confirm = {
-                        holding?.let { vm.deleteHolding(it.id) }
-                        dialog = ""
-                    },
-                    cancel = { dialog = "" }
-                )
-            }
-
-            dialog.startsWith("deleteinvest:") -> ConfirmDialog(
-                title = if (investments.firstOrNull { it.id == dialog.substringAfter(":") }?.isGoal == true)
-                    "Hapus goal ini dan kembalikan semua tabungan ke rekening asal?"
-                else "Hapus aset dan refund semua kontribusi beserta biaya admin ke rekening yang dipilih?",
-                confirm = {
-                    vm.deleteInvestment(dialog.substringAfter(":"))
-                    dialog = ""
-                },
-                cancel = { dialog = "" }
-            )
-            
-            dialog.startsWith("renameaccount:") -> {
-                val acc = accounts.firstOrNull { it.id == dialog.substringAfter(":") }
-                if (acc == null) dialog = ""
-                else FormDialog(
-                    title = "Ubah nama rekening",
-                    fields = listOf("Nama rekening"),
-                    options = emptyList(),
-                    initialValues = listOf(acc.name),
-                    onDismiss = { dialog = "" }
-                ) { v ->
-                if (v[0].isBlank()) error = "Nama rekening wajib diisi"
-                else {
-                    vm.renameAccount(acc.id, v[0]) { error = it }
-                    dialog = ""
-                    }
-                }
-            }
-
-            dialog.startsWith("deleteaccount:") -> {
-                val acc = accounts.firstOrNull { it.id == dialog.substringAfter(":") }
-                ConfirmDialog(
-                    title = if (acc == null) "Hapus rekening?"
-                    else "Hapus rekening \"${acc.name}\"? Saldo harus Rp0. Riwayat transaksi rekening ini ikut dihapus.",
-                    confirm = {
-                        acc?.let { vm.deleteAccount(it.id) { err -> error = err } }
-                        dialog = ""
-                    },
-                    cancel = { dialog = "" }
-                )
-            }
-
-            dialog == "salary" -> FormDialog(
-                title = "Jadwal gaji",
-                fields = listOf("Nominal", "Catatan (opsional)"),
-                options = listOf("daily", "biweekly", "monthly"),
-                optionLabel = "Frekuensi",
-                optionDisplay = {
-                    when (it) {
-                        "daily" -> "Setiap hari"
-                        "biweekly" -> "Setiap 2 minggu"
-                        "monthly" -> "Setiap bulan"
-                        else -> it
-                    }
-                },
-                extraOptions = accounts.map { it.name },
-                extraOptionSecondary = { n -> accounts.firstOrNull { it.name == n }?.let { rupiah(it.balance) } },
-                extraOptionLabel = "Ke rekening",
-                tertiaryOptions = listOf("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23"),
-                tertiaryOptionLabel = "Jam masuk",
-                tertiaryDisplay = { h -> h.toIntOrNull()?.toString()?.padStart(2, '0')?.plus(":00") ?: h },
-                initialTertiaryIndex = 9,
-                onDismiss = { dialog = "" }
-            ) { v ->
-                val amount = (v[0].filter { it.isDigit() }.toLongOrNull() ?: 0L) * AppPrefs.multiplier(AppPrefs.trailingZeros(context))
-                val freq = v.firstOrNull { it in listOf("daily", "biweekly", "monthly") } ?: "monthly"
-                val acc = accounts.firstOrNull { a -> v.any { it == a.name } }
-                val hour = v.mapNotNull { it.toIntOrNull() }.firstOrNull { it in 0..23 } ?: 9
-                when {
-                    acc == null -> error = "Pilih rekening"
-                    amount <= 0 -> error = "Nominal harus lebih dari nol"
-                    else -> {
-                        vm.addSalary(acc.id, amount, freq, v.getOrElse(1) { "Gaji" }, hour) { error = it }
-                        dialog = ""
-                    }
-                }
-            }
-
-            dialog.startsWith("editsalary:") -> {
-                val s = salaries.firstOrNull { it.id == dialog.substringAfter(":") }
-                FormDialog(
-                    title = "Edit jadwal gaji",
-                    fields = listOf("Nominal", "Catatan"),
-                    options = listOf("daily", "biweekly", "monthly"),
-                    optionLabel = "Frekuensi",
-                    optionDisplay = {
-                        when (it) {
-                            "daily" -> "Setiap hari"
-                            "biweekly" -> "Setiap 2 minggu"
-                            "monthly" -> "Setiap bulan"
-                            else -> it
-                        }
-                    },
-                    extraOptions = accounts.map { it.name },
-                    extraOptionSecondary = { n -> accounts.firstOrNull { it.name == n }?.let { rupiah(it.balance) } },
-                    extraOptionLabel = "Ke rekening",
-                    tertiaryOptions = listOf("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23"),
-                    tertiaryOptionLabel = "Jam masuk",
-                    tertiaryDisplay = { h -> h.toIntOrNull()?.toString()?.padStart(2, '0')?.plus(":00") ?: h },
-                    initialTertiaryIndex = s?.hourOfDay?.coerceIn(0, 23) ?: 9,
-                    onDismiss = { dialog = "" }
-                ) { v ->
-                    val amount = (v[0].filter { it.isDigit() }.toLongOrNull() ?: 0L) * AppPrefs.multiplier(AppPrefs.trailingZeros(context))
-                    val freq = v.firstOrNull { it in listOf("daily", "biweekly", "monthly") } ?: "monthly"
-                    val acc = accounts.firstOrNull { a -> v.any { it == a.name } }
-                    val hour = v.mapNotNull { it.toIntOrNull() }.firstOrNull { it in 0..23 } ?: 9
-                    when {
-                        s == null -> error = "Jadwal tidak ditemukan"
-                        acc == null -> error = "Pilih rekening"
-                        amount <= 0 -> error = "Nominal harus lebih dari nol"
-                        else -> {
-                            vm.updateSalary(s.id, acc.id, amount, freq, v.getOrElse(1) { "Gaji" }, hour) { error = it }
-                            dialog = ""
-                        }
-                    }
-                }
-            }
-
-            dialog.startsWith("deletetxmany:") -> {
-                val ids = dialog.substringAfter(":").split(",").filter { it.isNotBlank() }
-                ConfirmDialog(
-                    title = "Hapus ${ids.size} transaksi? Saldo rekening akan dikembalikan.",
-                    confirm = {
-                        vm.deleteTransactions(ids) { error = it }
-                        dialog = ""
-                    },
-                    cancel = { dialog = "" }
-                )
-            }
-
-            dialog.startsWith("deletesalary:") -> ConfirmDialog(
-                title = "Hapus jadwal gaji ini?",
-                confirm = {
-                    vm.deleteSalary(dialog.substringAfter(":"))
-                    dialog = ""
-                },
-                cancel = { dialog = "" }
-            )
-
-            dialog.startsWith("paydebt:") -> {
-                val debtId = dialog.substringAfter(":")
-                val debt = debts.firstOrNull { it.id == debtId }
-                if (debt == null) {
-                    dialog = ""
-                } else {
-                    val isPiutang = debt.type == "piutang"
-                    DebtPaymentDialog(
-                        title = if (isPiutang) "Terima pembayaran dari ${debt.person}" else "Bayar utang ke ${debt.person}",
-                        actionLabel = if (isPiutang) "diterima" else "dibayar",
-                        total = debt.amount,
-                        paid = debt.paidAmount,
-                        accounts = accounts,
-                        onDismiss = { dialog = "" }
-                    ) { acc, amount ->
-                        vm.payDebt(debt.id, acc.id, amount) { error = it }
-                        dialog = ""
-                    }
-                }
-            }
-
-            dialog.startsWith("editdebt:") -> {
-                val debt = debts.firstOrNull { it.id == dialog.substringAfter(":") }
-                if (debt == null) {
-                    dialog = ""
-                } else {
-                    FormDialog(
-                        title = if (debt.type == "piutang") "Ubah piutang" else "Ubah utang",
-                        fields = listOf("Nama orang", "Deskripsi", "Total (Rp)"),
-                        options = emptyList(),
-                        moneyFields = setOf(2),
-                        includeDueDate = true,
-                        dueDateOptional = true,
-                        dueDateLabel = "Jatuh tempo (opsional)",
-                        initialDueDateMillis = debt.dueDateMillis,
-                        initialValues = listOf(debt.person, debt.description, debt.amount.toString()),
-                        onDismiss = { dialog = "" }
-                    ) { v ->
-                        val amount = v[2].filter { it.isDigit() }.toLongOrNull() ?: 0L
-                        val dueDate = v.getOrNull(3)?.toLongOrNull()
-                        if (v[0].isBlank()) error = "Nama orang wajib diisi"
-                        else if (amount <= 0) error = "Nominal harus lebih dari nol"
-                        else {
-                            vm.updateDebt(debt.id, v[0], v[1], amount, dueDate) { error = it }
-                            dialog = ""
-                        }
-                    }
-                }
-            }
-
-            dialog.startsWith("deletedebt:") -> {
-                val debt = debts.firstOrNull { it.id == dialog.substringAfter(":") }
-                if (debt == null) {
-                    dialog = ""
-                } else {
-                    val kind = if (debt.type == "piutang") "piutang" else "utang"
-                    val extra = if (debt.paidAmount > 0L) " Pembayaran yang sudah tercatat ikut dihapus dan saldo rekening dikembalikan." else ""
-                    ConfirmDialog(
-                        title = "Hapus $kind ${debt.person}?$extra",
-                        confirm = {
-                            vm.deleteDebt(debt.id) { error = it }
-                            dialog = ""
-                        },
-                        cancel = { dialog = "" }
-                    )
-                }
-            }
-
-            dialog == "debt" -> FormDialog(
-                title = when (debtFilter) {
-                    "Piutang" -> "Tambah piutang"
-                    "Utang" -> "Tambah utang"
-                    else -> "Tambah piutang / utang"
-                },
-                optionDisplay = { if (it == "piutang") "Piutang" else "Utang" },
-                fields = listOf("Nama orang", "Deskripsi", "Nominal"),
-                options = if (debtFilter == "Piutang" || debtFilter == "Utang") emptyList()
-                else listOf("piutang", "utang"),
-                optionLabel = "",
-                optionBeforeField = 0,
-                initialOptionIndex = when (debtFilter) { "Utang" -> 1; else -> 0 },
-                includeDueDate = true,
-                dueDateOptional = true,
-                dueDateLabel = "Jatuh tempo (opsional)",
-                onDismiss = { dialog = "" }
-            ) { v ->
-                val amount = (v[2].filter { it.isDigit() }.toLongOrNull() ?: 0L) * AppPrefs.multiplier(AppPrefs.trailingZeros(context))
-                val type = when (debtFilter) {
-                    "Piutang" -> "piutang"
-                    "Utang" -> "utang"
-                    else -> v.getOrElse(4) { "piutang" }
-                }
-                val dueDate = v.getOrNull(3)?.toLongOrNull()
-                if (v[0].isBlank()) error = "Nama orang wajib diisi"
-                else if (amount <= 0) error = "Nominal harus lebih dari nol"
-                else {
-                    vm.addDebt(type, v[0], v[1], amount, dueDate) { error = it }
-                    dialog = ""
-                }
-            }
-        }
+        DialogHost(
+            state = dialog,
+            vm = vm,
+            debtFilter = debtFilter,
+            backup = backup,
+            onDismiss = { dialog = DialogState.None }
+        )
     }
+}
+
+private fun android.content.Context.findHostActivity(): android.app.Activity? {
+    var c: android.content.Context? = this
+    while (c is android.content.ContextWrapper) {
+        if (c is android.app.Activity) return c
+        c = c.baseContext
+    }
+    return null
 }

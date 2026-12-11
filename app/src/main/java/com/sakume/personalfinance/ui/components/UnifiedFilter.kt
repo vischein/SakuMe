@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -43,6 +44,8 @@ import com.sakume.personalfinance.ui.theme.CardBg
 import com.sakume.personalfinance.ui.theme.Ink
 import com.sakume.personalfinance.ui.theme.Muted
 import com.sakume.personalfinance.ui.theme.Paper
+import com.sakume.personalfinance.ui.theme.SakuSp
+import androidx.compose.foundation.layout.heightIn
 
 data class FilterSection(
     val title: String,
@@ -59,35 +62,84 @@ fun UnifiedFilterControl(
     modifier: Modifier = Modifier,
     onApply: (List<Int>) -> Unit,
     onReset: (() -> Unit)? = null,
-    resetLabel: String = "Reset"
+    resetLabel: String = "Reset",
+    active: Boolean = false
 ) {
     var expanded by remember { mutableStateOf(false) }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(CardBg)
-            .border(1.dp, Ink.copy(alpha = 0.07f), RoundedCornerShape(16.dp))
-            .clickable { expanded = true }
-            .padding(horizontal = 14.dp, vertical = 13.dp),
+            .clickable(onClickLabel = "Atur filter") { expanded = true }
+            .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Ink.copy(alpha = 0.06f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Filled.FilterList, contentDescription = null, tint = Ink, modifier = Modifier.size(19.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                "FILTER",
+                color = Muted,
+                fontSize = SakuSp.Caption,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.sp
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                title,
+                color = Ink,
+                fontSize = SakuSp.BodyLarge,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(1.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Filled.FilterList,
+                    contentDescription = null,
+                    tint = Muted,
+                    modifier = Modifier.size(13.dp)
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    summary,
+                    color = Muted,
+                    fontSize = SakuSp.Caption,
+                    lineHeight = 16.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
-        Column(Modifier.weight(1f).padding(start = 11.dp)) {
-            Text(title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(2.dp))
-            Text(summary, color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.width(12.dp))
+        Box(contentAlignment = Alignment.TopEnd) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(if (active) Ink else Ink.copy(alpha = 0.06f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Filled.Tune,
+                    contentDescription = null,
+                    tint = if (active) Color.White else Ink,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            if (active) {
+                Box(
+                    Modifier
+                        .size(10.dp)
+                        .background(CardBg, CircleShape)
+                        .padding(2.dp)
+                        .background(Color(0xFFFF3B30), CircleShape)
+                )
+            }
         }
-        Icon(Icons.Filled.Tune, contentDescription = "Atur filter", tint = Muted, modifier = Modifier.size(20.dp))
     }
 
     if (expanded) {
@@ -110,14 +162,14 @@ fun UnifiedFilterControl(
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Filter", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            Text("Sesuaikan tampilan data", color = Muted, fontSize = 12.sp)
+                            Text("Filter", color = Ink, fontSize = SakuSp.TitleLarge, fontWeight = FontWeight.Bold)
+                            Text("Sesuaikan tampilan data", color = Muted, fontSize = SakuSp.Caption)
                         }
                         if (onReset != null) {
                             Text(
                                 resetLabel,
                                 color = Muted,
-                                fontSize = 12.sp,
+                                fontSize = SakuSp.Caption,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(9.dp))
@@ -130,7 +182,7 @@ fun UnifiedFilterControl(
                     }
                     Spacer(Modifier.height(18.dp))
                     sections.forEachIndexed { sectionIndex, section ->
-                        Text(section.title, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text(section.title, color = Ink, fontSize = SakuSp.Label, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(8.dp))
                         section.options.chunked(2).forEachIndexed { rowIndex, rowOptions ->
                             Row(
@@ -160,7 +212,7 @@ fun UnifiedFilterControl(
                                             option,
                                             modifier = Modifier.weight(1f),
                                             color = Ink,
-                                            fontSize = 12.sp,
+                                            fontSize = SakuSp.Caption,
                                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -180,7 +232,7 @@ fun UnifiedFilterControl(
                     Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                         if (onReset != null) {
                             Box(
-                                modifier = Modifier.weight(1f).height(46.dp)
+                                modifier = Modifier.weight(1f).touchTarget().heightIn(min = 46.dp)
                                     .clip(RoundedCornerShape(13.dp))
                                     .background(CardBg)
                                     .clickable {
@@ -189,11 +241,11 @@ fun UnifiedFilterControl(
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("Hapus filter", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Hapus filter", color = Muted, fontSize = SakuSp.Label, fontWeight = FontWeight.SemiBold)
                             }
                         }
                         Box(
-                            modifier = Modifier.weight(1f).height(46.dp)
+                            modifier = Modifier.weight(1f).touchTarget().heightIn(min = 46.dp)
                                 .clip(RoundedCornerShape(13.dp))
                                 .background(Ink)
                                 .clickable {
@@ -202,7 +254,7 @@ fun UnifiedFilterControl(
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("Terapkan filter", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Terapkan filter", color = Color.White, fontSize = SakuSp.Label, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

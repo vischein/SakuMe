@@ -1,8 +1,11 @@
 package com.sakume.personalfinance.ui.screens
 
 import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
+import android.content.IntentFilter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -67,10 +70,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -98,48 +104,90 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.sakume.personalfinance.data.AccountEntity
+import com.sakume.personalfinance.data.FlowSummary
+import com.sakume.personalfinance.ui.FinanceViewModel
+import com.sakume.personalfinance.ui.HOME_RECENT_TRANSACTIONS
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sakume.personalfinance.data.BillEntity
 import com.sakume.personalfinance.data.DebtEntity
 import com.sakume.personalfinance.data.InvestmentEntity
 import com.sakume.personalfinance.data.TransactionEntity
+import com.sakume.personalfinance.data.accountTypeLabel
+import com.sakume.personalfinance.data.creditOwedTotal
 import com.sakume.personalfinance.ui.AppPrefs
+import com.sakume.personalfinance.ui.DUE_SOON_DAYS
 import com.sakume.personalfinance.ui.buildDisplayTransactions
 import com.sakume.personalfinance.ui.components.ProviderLogo
 import com.sakume.personalfinance.ui.components.TransactionRow
 import com.sakume.personalfinance.ui.daysUntilDue
+import com.sakume.personalfinance.ui.dueAttentionLabel
+import com.sakume.personalfinance.ui.dueAttentionSummary
 import com.sakume.personalfinance.ui.dueInLabel
+import com.sakume.personalfinance.ui.dueSoonBills
 import com.sakume.personalfinance.ui.formatDate
 import com.sakume.personalfinance.ui.isCashAccount
 import com.sakume.personalfinance.ui.monthKey
 import com.sakume.personalfinance.ui.monthLabel
 import com.sakume.personalfinance.ui.rupiah
+import com.sakume.personalfinance.ui.startOfDayMillis
 import com.sakume.personalfinance.ui.startOfMonthMillis
 import com.sakume.personalfinance.ui.theme.CardBg
 import com.sakume.personalfinance.ui.theme.Green
 import com.sakume.personalfinance.ui.theme.Gold
+import com.sakume.personalfinance.ui.theme.GoldSoft
 import com.sakume.personalfinance.ui.theme.Accent
 import com.sakume.personalfinance.ui.theme.Ink
 import com.sakume.personalfinance.ui.theme.Muted
 import com.sakume.personalfinance.ui.theme.Panel
 import com.sakume.personalfinance.ui.theme.Red
+import com.sakume.personalfinance.ui.theme.Credit
 import com.sakume.personalfinance.ui.transactionAccountLabel
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import com.sakume.personalfinance.ui.components.LocalBottomBarInset
+import com.sakume.personalfinance.ui.theme.SakuSp
+import com.sakume.personalfinance.ui.components.touchTarget
+import com.sakume.personalfinance.ui.theme.RedOnDark
 
 private const val HIDDEN_MONEY = "Rp******"
 private val ScreenPad = 16.dp
 private val CardRadius = 20.dp
 private val HeroRadius = 28.dp
 private val CollapsedBarHeight = 60.dp
+private const val MIN_TEXT_SP = 12f
 private val Hairline = Ink.copy(alpha = 0.08f)
-private const val THREE_DAYS_MS = 3L * 24 * 60 * 60 * 1000
+
+
+@Composable
+private fun rememberToday(): Long {
+    val context = LocalContext.current
+    var today by remember { mutableLongStateOf(startOfDayMillis()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { today = startOfDayMillis() }
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, intent: Intent?) {
+                today = startOfDayMillis()
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_DATE_CHANGED)
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+    return today
+}
 
 private fun moneyText(hidden: Boolean, value: Long): String = if (hidden) HIDDEN_MONEY else rupiah(value)
 
-private data class MonthFlow(val income: Long, val expense: Long)
 
 private data class BillGroup(
     val provider: String,
@@ -153,45 +201,65 @@ private data class BillGroup(
 private data class RecentTx(val tx: TransactionEntity, val accountLabel: String)
 
 @Composable
-fun HomeScreen(
+fun HomeRoute(
+    vm: FinanceViewModel,
     accounts: List<AccountEntity>,
-    tx: List<TransactionEntity>,
     bills: List<BillEntity>,
     investments: List<InvestmentEntity>,
     debts: List<DebtEntity>,
     onAction: (String) -> Unit,
     onOpenSettings: () -> Unit = {},
-    onSeeAllTx: () -> Unit = {}
+    onSeeAllTx: () -> Unit = {},
+    onStatusBarDark: (Boolean) -> Unit = {}
+) {
+    val today = rememberToday()
+    LaunchedEffect(today) { vm.refreshMonthStart() }
+    val monthFlow by vm.monthFlow.collectAsStateWithLifecycle()
+    val recentRows by vm.recentTransactionRows.collectAsStateWithLifecycle()
+    val displayCount by vm.displayTransactionCount.collectAsStateWithLifecycle()
+    HomeScreen(
+        accounts = accounts,
+        monthFlow = monthFlow,
+        recentRows = recentRows,
+        displayCount = displayCount,
+        today = today,
+        bills = bills,
+        investments = investments,
+        debts = debts,
+        onAction = onAction,
+        onOpenSettings = onOpenSettings,
+        onSeeAllTx = onSeeAllTx,
+        onStatusBarDark = onStatusBarDark
+    )
+}
+
+@Composable
+private fun HomeScreen(
+    accounts: List<AccountEntity>,
+    monthFlow: FlowSummary,
+    recentRows: List<TransactionEntity>,
+    displayCount: Int,
+    today: Long,
+    bills: List<BillEntity>,
+    investments: List<InvestmentEntity>,
+    debts: List<DebtEntity>,
+    onAction: (String) -> Unit,
+    onOpenSettings: () -> Unit = {},
+    onSeeAllTx: () -> Unit = {},
+    onStatusBarDark: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     var hideBalance by remember { mutableStateOf(AppPrefs.hideHomeBalance(context)) }
     fun money(value: Long): String = moneyText(hideBalance, value)
 
     val total = remember(accounts) { accounts.sumOf { it.balance } }
+    val creditOwed = remember(accounts) { accounts.creditOwedTotal() }
     val cashTotal = remember(accounts) { accounts.filter { isCashAccount(it) }.sumOf { it.balance } }
-    val monthFlow = remember(tx) {
-        val monthStart = startOfMonthMillis()
-        var income = 0L
-        var expense = 0L
-        for (t in tx) {
-            if (t.dateMillis < monthStart) continue
-            when (t.type) {
-                "income" -> income += t.amount
-                "expense" -> expense += t.amount
-            }
-        }
-        MonthFlow(income, expense)
-    }
     val miniAccounts = remember(accounts) { accounts.filterNot { isCashAccount(it) } }
     val unpaidBills = remember(bills) { bills.filterNot { it.isPaid } }
     val unpaidTotal = remember(unpaidBills) { unpaidBills.sumOf { it.amount } }
-    val dueSoon = remember(unpaidBills) {
-        val now = System.currentTimeMillis()
-        unpaidBills
-            .filter { it.dueDateMillis in now..(now + THREE_DAYS_MS) }
-            .sortedBy { it.dueDateMillis }
-    }
-    val billGroups = remember(unpaidBills) {
+    val dueSoon = remember(unpaidBills, today) { dueSoonBills(unpaidBills, today) }
+    val billGroups = remember(unpaidBills, today) {
         unpaidBills.groupBy { it.provider }.toList().take(4).map { (provider, list) ->
             val nearest = list.minOf { monthKey(it.dueDateMillis) }
             val monthBills = list.filter { monthKey(it.dueDateMillis) == nearest }
@@ -201,8 +269,8 @@ fun HomeScreen(
                 count = monthBills.size,
                 monthText = monthLabel(monthBills.first().dueDateMillis),
                 total = monthBills.sumOf { it.amount },
-                days = daysUntilDue(dueMillis),
-                dueText = dueInLabel(dueMillis)
+                days = daysUntilDue(dueMillis, today),
+                dueText = dueInLabel(dueMillis, today)
             )
         }
     }
@@ -230,9 +298,10 @@ fun HomeScreen(
     val utangTotal = remember(debts) {
         debts.filter { it.type == "utang" && !it.isPaid }.sumOf { it.remaining }
     }
-    val displayTx = remember(tx, accounts) { buildDisplayTransactions(tx, accounts) }
-    val recentTx = remember(displayTx, accounts) {
-        displayTx.take(5).map { RecentTx(it, transactionAccountLabel(it, accounts)) }
+    val recentTx = remember(recentRows, accounts) {
+        buildDisplayTransactions(recentRows, accounts)
+            .take(HOME_RECENT_TRANSACTIONS)
+            .map { RecentTx(it, transactionAccountLabel(it, accounts)) }
     }
 
     val accountsSection = rememberSectionState(AppPrefs.HOME_SECTION_ACCOUNTS)
@@ -244,10 +313,12 @@ fun HomeScreen(
     else "${miniAccounts.size} rekening · ${money(miniAccounts.sumOf { it.balance })}"
     val billsSummary = if (unpaidBills.isEmpty()) "Tidak ada tagihan aktif" else buildString {
         append("${unpaidBills.size} tagihan · ${money(unpaidTotal)}")
-        if (dueSoon.isNotEmpty()) append(" · ${dueSoon.size} jatuh tempo ≤ 3 hari")
+        if (dueSoon.isNotEmpty()) append(" · ${dueAttentionSummary(dueSoon, today)}")
     }
-    val transactionsSummary = if (displayTx.isEmpty()) "Belum ada transaksi"
-    else "${displayTx.size} transaksi · terakhir ${formatDate(displayTx.first().dateMillis)}"
+    val transactionsSummary = if (displayCount == 0) "Belum ada transaksi"
+    else recentTx.firstOrNull()
+        ?.let { "$displayCount transaksi · terakhir ${formatDate(it.tx.dateMillis)}" }
+        ?: "$displayCount transaksi"
     val othersSummary = "Tabungan ${money(goalsTotal)} · Investasi ${money(investTotal)}"
 
     val density = LocalDensity.current
@@ -265,18 +336,17 @@ fun HomeScreen(
         AppPrefs.setHideHomeBalance(context, hideBalance)
     }
 
-    val view = LocalView.current
-    DisposableEffect(view) {
-        val window = view.context.findActivity()?.window
-        if (window == null) {
-            onDispose { }
-        } else {
-            val controller = WindowCompat.getInsetsController(window, view)
-            val previous = controller.isAppearanceLightStatusBars
-            controller.isAppearanceLightStatusBars = false
-            onDispose { controller.isAppearanceLightStatusBars = previous }
+    val statusBarOverDark by remember(topInsetPx) {
+        derivedStateOf {
+            val first = listState.layoutInfo.visibleItemsInfo.firstOrNull()
+            when {
+                showBar -> true
+                first == null -> listState.firstVisibleItemIndex == 0
+                else -> first.index == 0 && first.offset + first.size > topInsetPx
+            }
         }
     }
+    SideEffect { onStatusBarDark(statusBarOverDark) }
 
     Box(
         Modifier
@@ -295,15 +365,18 @@ fun HomeScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 16.dp),
+            contentPadding = PaddingValues(bottom = 16.dp + LocalBottomBarInset.current),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item(key = "top_block") {
                 TopBlock(
                     topInset = topInset,
                     total = total,
+                    creditOwed = creditOwed,
                     moneyIn = monthFlow.income,
                     moneyOut = monthFlow.expense,
+                    savedNet = monthFlow.savedNet,
+                    showSaved = monthFlow.hasSavingsActivity,
                     cashTotal = cashTotal,
                     hidden = hideBalance,
                     onToggleHidden = toggleHidden,
@@ -317,6 +390,7 @@ fun HomeScreen(
                 item(key = "attention") {
                     AttentionBanner(
                         dueSoon = dueSoon,
+                        today = today,
                         hidden = hideBalance,
                         onClick = { onAction("bills") },
                         modifier = Modifier.animateItem()
@@ -431,7 +505,7 @@ fun HomeScreen(
                                 value = piutangTotal,
                                 footnote = "$piutangCount belum lunas",
                                 icon = Icons.Filled.CallReceived,
-                                iconTint = Gold,
+                                iconTint = Credit,
                                 hidden = hideBalance,
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                                 onClick = { onAction("more:piutang") }
@@ -518,7 +592,8 @@ private fun FitText(
     weight: FontWeight = FontWeight.Bold,
     align: TextAlign = TextAlign.Start
 ) {
-    var size by remember(text, baseSize) { mutableFloatStateOf(baseSize) }
+    val floor = minSize.coerceAtLeast(MIN_TEXT_SP)
+    var size by remember(text, baseSize) { mutableFloatStateOf(baseSize.coerceAtLeast(floor)) }
     Text(
         text = text,
         color = color,
@@ -530,8 +605,8 @@ private fun FitText(
         textAlign = align,
         modifier = modifier.fillMaxWidth(),
         onTextLayout = { result ->
-            if (result.didOverflowWidth && size > minSize) {
-                size = (size - 1f).coerceAtLeast(minSize)
+            if (result.didOverflowWidth && size > floor) {
+                size = (size - 1f).coerceAtLeast(floor)
             }
         }
     )
@@ -562,7 +637,7 @@ private fun EmptyLine(text: String) {
     Text(
         text = text,
         color = Muted,
-        fontSize = 14.sp,
+        fontSize = SakuSp.Body,
         modifier = Modifier
             .fillMaxWidth()
             .card()
@@ -583,8 +658,11 @@ private fun Context.findActivity(): Activity? {
 private fun TopBlock(
     topInset: Dp,
     total: Long,
+    creditOwed: Long = 0L,
     moneyIn: Long,
     moneyOut: Long,
+    savedNet: Long,
+    showSaved: Boolean,
     cashTotal: Long,
     hidden: Boolean,
     onToggleHidden: () -> Unit,
@@ -609,14 +687,14 @@ private fun TopBlock(
             Text(
                 "SakuMe",
                 color = Color.White,
-                fontSize = 28.sp,
+                fontSize = SakuSp.DisplayMedium,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 modifier = Modifier.weight(1f)
             )
             Box(
                 Modifier
-                    .size(40.dp)
+                    .touchTarget().size(40.dp)
                     .pressable(
                         description = "Pengaturan",
                         onClickLabel = "Buka pengaturan",
@@ -636,7 +714,7 @@ private fun TopBlock(
             }
         }
         Spacer(Modifier.height(16.dp))
-        Text("Total saldo", color = Color.White.copy(alpha = 0.65f), fontSize = 13.sp, maxLines = 1)
+        Text("Total saldo", color = Color.White.copy(alpha = 0.65f), fontSize = SakuSp.Label, maxLines = 1)
         Spacer(Modifier.height(2.dp))
         Box(
             Modifier
@@ -661,13 +739,43 @@ private fun TopBlock(
         }
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Netto bulan ini", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1)
+            Text("Netto bulan ini", color = Color.White.copy(alpha = 0.6f), fontSize = SakuSp.Label, maxLines = 1)
             Spacer(Modifier.width(8.dp))
             Crossfade(targetState = netText, animationSpec = tween(250), label = "nettoCrossfade") { t ->
                 Text(
                     t,
-                    color = if (net >= 0) Green else Red,
-                    fontSize = 13.sp,
+                    color = if (net >= 0) Green else RedOnDark,
+                    fontSize = SakuSp.Label,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (showSaved) {
+            Spacer(Modifier.height(2.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Ditabung/diinvestasikan", color = Color.White.copy(alpha = 0.6f), fontSize = SakuSp.Label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (hidden) HIDDEN_MONEY else (if (savedNet >= 0) "" else "−") + rupiah(abs(savedNet)),
+                    color = Color.White,
+                    fontSize = SakuSp.Label,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (creditOwed > 0L) {
+            Spacer(Modifier.height(2.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Termasuk kewajiban kredit", color = Color.White.copy(alpha = 0.6f), fontSize = SakuSp.Label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (hidden) HIDDEN_MONEY else "-" + rupiah(creditOwed),
+                    color = Gold,
+                    fontSize = SakuSp.Label,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -680,6 +788,7 @@ private fun TopBlock(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
                 .background(Color.White.copy(alpha = 0.07f))
+                .height(IntrinsicSize.Min)
                 .padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -696,7 +805,7 @@ private fun TopBlock(
                 label = "Keluar",
                 value = moneyText(hidden, moneyOut),
                 icon = Icons.Filled.NorthEast,
-                iconTint = Red,
+                iconTint = RedOnDark,
                 modifier = Modifier.weight(1f),
                 onClick = { onAction("history:expense") }
             )
@@ -737,7 +846,7 @@ private fun StatDivider() {
     Box(
         Modifier
             .width(0.5.dp)
-            .height(34.dp)
+            .fillMaxHeight()
             .background(Color.White.copy(alpha = 0.14f))
     )
 }
@@ -765,7 +874,7 @@ private fun StatCell(
             Text(
                 label,
                 color = Color.White.copy(alpha = 0.65f),
-                fontSize = 12.sp,
+                fontSize = SakuSp.Caption,
                 maxLines = 1,
                 modifier = Modifier.weight(1f)
             )
@@ -795,7 +904,7 @@ private fun ActionPill(
     val fg = if (primary) Ink else Color.White
     Row(
         modifier
-            .height(46.dp)
+            .heightIn(min = 48.dp)
             .pressable(description = description, onClickLabel = description, pressedScale = 0.96f, onClick = onClick)
             .clip(CircleShape)
             .background(if (primary) Color.White else Color.White.copy(alpha = 0.10f))
@@ -805,7 +914,7 @@ private fun ActionPill(
     ) {
         Icon(icon, null, tint = fg, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(6.dp))
-        Text(label, color = fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(label, color = fg, fontSize = SakuSp.Body, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -825,7 +934,7 @@ private fun CollapsedBar(
             .clip(RoundedCornerShape(bottomStart = CardRadius, bottomEnd = CardRadius))
             .background(Ink)
             .padding(top = topInset)
-            .height(CollapsedBarHeight)
+            .heightIn(min = CollapsedBarHeight)
             .padding(start = 22.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -834,16 +943,16 @@ private fun CollapsedBar(
                 .weight(1f)
                 .clickable(onClickLabel = toggleLabel, role = Role.Button, onClick = onToggleHidden)
         ) {
-            Text("Total saldo", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp, maxLines = 1)
+            Text("Total saldo", color = Color.White.copy(alpha = 0.6f), fontSize = SakuSp.Caption, maxLines = 1)
             MoneyText(hidden, total, baseSize = 20f, minSize = 12f, color = Color.White)
         }
         Spacer(Modifier.width(8.dp))
         Box(
             Modifier
-                .size(36.dp)
+                .touchTarget().size(36.dp)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.08f))
-                .clickable(onClickLabel = "Kembali ke atas", role = Role.Button, onClick = onScrollTop),
+                .clickable(role = Role.Button, onClick = onScrollTop),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -859,16 +968,17 @@ private fun CollapsedBar(
 @Composable
 private fun AttentionBanner(
     dueSoon: List<BillEntity>,
+    today: Long,
     hidden: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val first = dueSoon.first()
     val detail = buildString {
-        append("${first.provider}, ${first.itemName} · ${moneyText(hidden, first.amount)} · ${dueInLabel(first.dueDateMillis)}")
+        append("${first.provider}, ${first.itemName} · ${moneyText(hidden, first.amount)} · ${dueAttentionLabel(first.dueDateMillis, today)}")
         if (dueSoon.size > 1) append(" · +${dueSoon.size - 1} lainnya")
     }
-    val title = "${dueSoon.size} tagihan jatuh tempo ≤ 3 hari"
+    val title = "${dueSoon.size} tagihan perlu perhatian: ${dueAttentionSummary(dueSoon, today)}"
     val shape = RoundedCornerShape(CardRadius)
     Row(
         modifier
@@ -899,14 +1009,14 @@ private fun AttentionBanner(
                 title,
                 color = Ink,
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
-                maxLines = 1,
+                fontSize = SakuSp.Body,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 detail,
                 color = Muted,
-                fontSize = 12.sp,
+                fontSize = SakuSp.Caption,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -947,7 +1057,7 @@ private fun AccountChip(
         Modifier
             .width(width)
             .pressable(
-                description = "Rekening ${a.name}, ${a.type}, saldo ${if (hidden) "disembunyikan" else rupiah(a.balance)}",
+                description = "Rekening ${a.name}, ${accountTypeLabel(a.type)}, ${if (a.isCredit) "terutang" else "saldo"} ${if (hidden) "disembunyikan" else rupiah(if (a.isCredit) a.owed else a.balance)}",
                 onClickLabel = "Buka riwayat ${a.name}",
                 onClick = onClick
             )
@@ -970,16 +1080,16 @@ private fun AccountChip(
             }
             Spacer(Modifier.weight(1f))
             Text(
-                a.type,
-                color = Ink.copy(alpha = 0.7f),
-                fontSize = 11.sp,
+                accountTypeLabel(a.type),
+                color = if (a.isCredit) Credit else Ink.copy(alpha = 0.7f),
+                fontSize = SakuSp.Caption,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .widthIn(max = 90.dp)
                     .clip(CircleShape)
-                    .background(Ink.copy(alpha = 0.06f))
+                    .background(if (a.isCredit) GoldSoft else Ink.copy(alpha = 0.06f))
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             )
         }
@@ -988,12 +1098,22 @@ private fun AccountChip(
             a.name,
             color = Muted,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 14.sp,
+            fontSize = SakuSp.Body,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(2.dp))
-        MoneyText(hidden, a.balance, baseSize = 20f, minSize = 12f, color = Ink)
+        MoneyText(hidden, a.balance, baseSize = 20f, minSize = 12f, color = if (a.isCredit) Credit else Ink)
+        a.availableCredit?.let { left ->
+            Spacer(Modifier.height(2.dp))
+            Text(
+                if (hidden) "Sisa limit $HIDDEN_MONEY" else "Sisa limit ${rupiah(left)}",
+                color = Muted,
+                fontSize = SakuSp.Caption,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -1013,14 +1133,14 @@ private fun BillsCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Total belum dibayar", color = Muted, fontSize = 12.sp, maxLines = 1)
+                Text("Total belum dibayar", color = Muted, fontSize = SakuSp.Caption, maxLines = 1)
                 MoneyText(hidden, totalAmount, baseSize = 22f, minSize = 12f, color = Ink)
             }
             Spacer(Modifier.width(12.dp))
             Text(
                 "$totalCount tagihan",
                 color = Ink,
-                fontSize = 12.sp,
+                fontSize = SakuSp.Caption,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 modifier = Modifier
@@ -1048,7 +1168,7 @@ private fun BillsCard(
 @Composable
 private fun BillRow(g: BillGroup, hidden: Boolean, onClick: () -> Unit) {
     val overdue = g.days < 0
-    val urgent = g.days <= 3
+    val urgent = g.days <= DUE_SOON_DAYS
     val pillBg = when {
         overdue -> Red.copy(alpha = 0.10f)
         urgent -> Ink
@@ -1083,7 +1203,7 @@ private fun BillRow(g: BillGroup, hidden: Boolean, onClick: () -> Unit) {
             Text(
                 "${g.count} tagihan · ${g.monthText}",
                 color = Muted,
-                fontSize = 12.sp,
+                fontSize = SakuSp.Caption,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1094,7 +1214,7 @@ private fun BillRow(g: BillGroup, hidden: Boolean, onClick: () -> Unit) {
                 moneyText(hidden, g.total),
                 fontWeight = FontWeight.Bold,
                 color = Ink,
-                fontSize = 15.sp,
+                fontSize = SakuSp.BodyLarge,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
@@ -1103,7 +1223,7 @@ private fun BillRow(g: BillGroup, hidden: Boolean, onClick: () -> Unit) {
             Text(
                 g.dueText,
                 color = pillFg,
-                fontSize = 11.sp,
+                fontSize = SakuSp.Caption,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1170,11 +1290,11 @@ private fun MiniTile(
             Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(19.dp))
         }
         Spacer(Modifier.height(12.dp))
-        Text(title, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, color = Muted, fontSize = SakuSp.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(2.dp))
         MoneyText(hidden, value, baseSize = 18f, minSize = 11f, color = Ink)
         Spacer(Modifier.height(4.dp))
-        Text(footnote, color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(footnote, color = Muted, fontSize = SakuSp.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (progress != null) {
             Spacer(Modifier.height(8.dp))
             val animated by animateFloatAsState(
@@ -1255,7 +1375,7 @@ private fun HomeSection(
                     ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(title, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(title, color = Ink, fontSize = SakuSp.Title, fontWeight = FontWeight.Bold, maxLines = 1)
                 Spacer(Modifier.width(2.dp))
                 Icon(
                     Icons.Filled.ChevronRight,
@@ -1270,7 +1390,7 @@ private fun HomeSection(
                 Text(
                     action,
                     color = Ink.copy(alpha = 0.6f),
-                    fontSize = 13.sp,
+                    fontSize = SakuSp.Label,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     modifier = Modifier
@@ -1288,7 +1408,7 @@ private fun HomeSection(
             Text(
                 summary.orEmpty(),
                 color = Muted,
-                fontSize = 12.sp,
+                fontSize = SakuSp.Caption,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = ScreenPad)

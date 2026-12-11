@@ -54,18 +54,29 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sakume.personalfinance.data.AccountEntity
+import com.sakume.personalfinance.data.FlowSummary
+import com.sakume.personalfinance.ui.FinanceViewModel
+import com.sakume.personalfinance.ui.AnalyticsData
+import com.sakume.personalfinance.ui.AnalyticsRequest
+import com.sakume.personalfinance.data.CategoryTotal
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sakume.personalfinance.data.BillEntity
 import com.sakume.personalfinance.data.DebtEntity
 import com.sakume.personalfinance.data.TransactionEntity
+import com.sakume.personalfinance.data.creditOwedTotal
 import com.sakume.personalfinance.ui.components.ActionChip
 import com.sakume.personalfinance.ui.components.EmptyHint
 import com.sakume.personalfinance.ui.components.SegmentedChips
 import com.sakume.personalfinance.ui.daysUntilDue
 import com.sakume.personalfinance.ui.displayCategory
+import com.sakume.personalfinance.ui.LocalCategories
+import com.sakume.personalfinance.ui.categoryColor
+import com.sakume.personalfinance.data.CategoryEntity
 import com.sakume.personalfinance.ui.formatDate
 import com.sakume.personalfinance.ui.monthLabel
 import com.sakume.personalfinance.ui.rupiah
 import com.sakume.personalfinance.ui.theme.CardBg
+import com.sakume.personalfinance.ui.theme.Credit
 import com.sakume.personalfinance.ui.theme.Green
 import com.sakume.personalfinance.ui.theme.Ink
 import com.sakume.personalfinance.ui.theme.Muted
@@ -76,6 +87,9 @@ import com.sakume.personalfinance.ui.theme.RedSoft
 import java.util.Calendar
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.sakume.personalfinance.ui.components.LocalBottomBarInset
+import com.sakume.personalfinance.ui.theme.SakuSp
+import com.sakume.personalfinance.ui.theme.RedOnDark
 
 private val HeroMuted = Color(0xFFAEAEB2)
 private val HeroLoss = Color(0xFFFF6B63)
@@ -132,47 +146,13 @@ private fun daysInRange(start: Long, end: Long): Int {
     return ((effectiveEnd - start) / 86_400_000L).toInt().coerceAtLeast(1)
 }
 
-fun normalizeCategory(raw: String): String {
-    val original = raw.trim().ifBlank { return "Lainnya" }
-    val lower = original.lowercase()
-        .replace('•', ' ')
-        .replace('-', ' ')
-        .replace('_', ' ')
-        .replace(Regex("\\s+"), " ")
-        .trim()
-
-    val rules = listOf(
-        listOf("rokok", "cigarette", "vape") to "Rokok",
-        listOf("bensin", "pertamax", "pertalite", "solar", "bbm", "spbu") to "BBM",
-        listOf("investasi", "saham", "reksadana", "crypto", "bitcoin") to "Investasi",
-        listOf("tagihan", "kredivo", "spinjam", "shopee paylater", "spaylater", "cicilan") to "Tagihan",
-        listOf("admin", "biaya admin", "transfer fee") to "Admin bank",
-        listOf("makan", "kopi", "tea", "teh", "nasi", "resto", "warung", "go food", "gofood", "grabfood") to "Makan & minum",
-        listOf("transport", "ojek", "grab", "gojek", "parkir", "tol") to "Transport",
-        listOf("belanja", "supermarket", "minimarket", "alfamart", "indomaret") to "Belanja",
-        listOf("gaji", "salary", "upah") to "Gaji",
-        listOf("hiburan", "game", "netflix", "spotify", "youtube") to "Hiburan",
-        listOf("kesehatan", "obat", "dokter", "apotek") to "Kesehatan",
-        listOf("pulsa", "kuota", "internet", "paket data") to "Pulsa & data",
-        listOf("sewa", "kontrakan", "kos", "kost") to "Sewa / kos",
-        listOf("listrik", "air", "pdam", "pln") to "Utilitas",
-        listOf("tarik tunai", "setor tunai") to "Tunai"
-    )
-    for ((keys, label) in rules) {
-        if (keys.any { lower.contains(it) }) return label
-    }
-
-    val first = lower.split(" ").firstOrNull { it.length >= 3 } ?: lower
-    return first.replaceFirstChar { it.uppercase() }
-}
-
 private data class SpendBucket(val startMillis: Long, val amount: Long, val endMillis: Long)
 
 private data class SpendSeries(val buckets: List<SpendBucket>, val unit: String)
 
 private data class Slice(val label: String, val amount: Long, val color: Color, val categories: Set<String> = emptySet())
 
-private fun buildSpendSeries(expenses: List<TransactionEntity>, period: PeriodRange): SpendSeries {
+private fun analyticsRequest(period: PeriodRange): AnalyticsRequest {
     val spanDays = (period.end - period.start) / 86_400_000L
     val (field, step, unit) = when {
         spanDays <= 32L -> Triple(Calendar.DAY_OF_MONTH, 1, "harian")
@@ -187,15 +167,17 @@ private fun buildSpendSeries(expenses: List<TransactionEntity>, period: PeriodRa
         cal.add(field, step)
     }
     if (starts.isEmpty()) starts.add(period.start)
-    val sums = LongArray(starts.size)
-    expenses.forEach { t ->
-        val idx = starts.indexOfLast { it <= t.dateMillis }.coerceAtLeast(0)
-        sums[idx] += t.amount
-    }
-    
+    val prev = previousRange(period)
+    return AnalyticsRequest(period.label, period.start, period.end, prev.start, prev.end, starts, unit)
+}
+
+private fun spendSeries(data: AnalyticsData): SpendSeries {
+    val starts = data.request.bucketStarts
     return SpendSeries(
-        starts.mapIndexed { i, start -> SpendBucket(start, sums[i], starts.getOrNull(i + 1) ?: period.end) },
-        unit
+        starts.mapIndexed { i, start ->
+            SpendBucket(start, data.bucketTotals[i], starts.getOrNull(i + 1) ?: data.request.end)
+        },
+        data.request.bucketUnit
     )
 }
 
@@ -206,11 +188,14 @@ private fun bucketLabel(ms: Long, unit: String): String {
     return if (unit == "bulanan") month else "${c.get(Calendar.DAY_OF_MONTH)} $month"
 }
 
-private fun toSlices(entries: List<Map.Entry<String, Long>>, palette: List<Color>, maxShown: Int = 5): List<Slice> {
-    val shown = entries.take(maxShown).mapIndexed { i, e -> Slice(e.key, e.value, palette[i % palette.size], setOf(e.key)) }
+private fun toSlices(entries: List<CategoryTotal>, byId: Map<String, CategoryEntity>, maxShown: Int = 5): List<Slice> {
+    val shown = entries.take(maxShown).map { e ->
+        val c = byId[e.categoryId]
+        Slice(c?.name ?: "Lainnya", e.total, categoryColor(c), setOf(e.categoryId))
+    }
     val rest = entries.drop(maxShown)
     return if (rest.isEmpty()) shown
-    else shown + Slice("Lainnya (${rest.size})", rest.sumOf { it.value }, SliceRest, rest.map { it.key }.toSet())
+    else shown + Slice("Lainnya (${rest.size})", rest.sumOf { it.total }, SliceRest, rest.map { it.categoryId }.toSet())
 }
 
 private fun Modifier.tappable(label: String, onClick: () -> Unit): Modifier =
@@ -231,9 +216,9 @@ private fun dayRange(millis: Long): Pair<Long, Long> {
 }
 
 @Composable
-fun AnalyticsScreen(
+fun AnalyticsRoute(
+    vm: FinanceViewModel,
     accounts: List<AccountEntity>,
-    tx: List<TransactionEntity>,
     bills: List<BillEntity> = emptyList(),
     debts: List<DebtEntity> = emptyList(),
     onManageAccounts: () -> Unit = {},
@@ -244,55 +229,66 @@ fun AnalyticsScreen(
     listState: LazyListState = rememberLazyListState()
 ) {
     val periods = remember { periodRanges() }
-    
     var localPeriodIndex by remember { mutableStateOf(0) }
     val selectedPeriod = (periodIndex ?: localPeriodIndex).coerceIn(0, periods.lastIndex)
-    val period = periods[selectedPeriod]
-    val prev = remember(period) { previousRange(period) }
+    val request = remember(periods, selectedPeriod) { analyticsRequest(periods[selectedPeriod]) }
+    val dataFlow = remember(request) { vm.analytics(request) }
+    val data by dataFlow.collectAsStateWithLifecycle(vm.cachedAnalytics(request))
 
-    val inPeriod = remember(tx, period) {
-        tx.filter { it.dateMillis >= period.start && it.dateMillis < period.end }
+    AnalyticsScreen(
+        accounts = accounts,
+        periodLabels = periods.map { it.label },
+        selectedPeriod = selectedPeriod,
+        data = data,
+        bills = bills,
+        debts = debts,
+        onManageAccounts = onManageAccounts,
+        onOpenHistory = onOpenHistory,
+        onOpenDebts = onOpenDebts,
+        onSelectPeriod = {
+            localPeriodIndex = it
+            onPeriodIndexChange(it)
+        },
+        listState = listState
+    )
+}
+
+@Composable
+private fun AnalyticsScreen(
+    accounts: List<AccountEntity>,
+    periodLabels: List<String>,
+    selectedPeriod: Int,
+    data: AnalyticsData?,
+    bills: List<BillEntity>,
+    debts: List<DebtEntity>,
+    onManageAccounts: () -> Unit,
+    onOpenHistory: (HistoryFilter) -> Unit,
+    onOpenDebts: (String) -> Unit,
+    onSelectPeriod: (Int) -> Unit,
+    listState: LazyListState
+) {
+    if (data == null) {
+        Box(Modifier.fillMaxSize().background(Paper))
+        return
     }
-    val inPrev = remember(tx, prev) {
-        tx.filter { it.dateMillis >= prev.start && it.dateMillis < prev.end }
-    }
+    val categoriesById = LocalCategories.current
+    val period = PeriodRange(data.request.start, data.request.end, data.request.periodLabel)
+    val flow = data.flow
 
-    fun isExpense(t: TransactionEntity) = t.type.equals("expense", true)
-    fun isIncome(t: TransactionEntity) = t.type.equals("income", true)
-
-    val expenses = remember(inPeriod) { inPeriod.filter(::isExpense) }
-    val incomes = remember(inPeriod) { inPeriod.filter(::isIncome) }
-    val prevExpenses = remember(inPrev) { inPrev.filter(::isExpense) }
-    val prevIncomes = remember(inPrev) { inPrev.filter(::isIncome) }
-
-    val totalOut = expenses.sumOf { it.amount }
-    val totalIn = incomes.sumOf { it.amount }
+    val totalOut = flow.expense
+    val totalIn = flow.income
     val net = totalIn - totalOut
-    val prevOut = prevExpenses.sumOf { it.amount }
-    val prevIn = prevIncomes.sumOf { it.amount }
+    val prevOut = data.previousFlow.expense
+    val prevIn = data.previousFlow.income
     val days = daysInRange(period.start, period.end)
     val dailyAvg = if (days > 0) totalOut / days else 0L
-    val savingsRate = if (totalIn > 0) ((net.toDouble() / totalIn.toDouble()) * 100.0) else null
+    val savingsRate = flow.savingsRate
 
-    val outByCategory = remember(expenses) {
-        expenses.groupBy { normalizeCategory(it.category.ifBlank { it.note }) }
-            .mapValues { (_, list) -> list.sumOf { it.amount } }
-            .entries
-            .sortedByDescending { it.value }
-    }
-    val inByCategory = remember(incomes) {
-        incomes.groupBy { normalizeCategory(it.category.ifBlank { it.note }) }
-            .mapValues { (_, list) -> list.sumOf { it.amount } }
-            .entries
-            .sortedByDescending { it.value }
-    }
-    val spentByAccount = remember(expenses) {
-        expenses.groupBy { it.accountId }.mapValues { (_, list) -> list.sumOf { it.amount } }
-    }
-    val topExpenses = remember(expenses) {
-        expenses.sortedByDescending { it.amount }.take(5)
-    }
-    val series = remember(expenses, period) { buildSpendSeries(expenses, period) }
+    val outByCategory = data.outByCategory
+    val inByCategory = data.inByCategory
+    val spentByAccount = data.spentByAccount
+    val topExpenses = data.topExpenses
+    val series = remember(data) { spendSeries(data) }
 
     val billsPaid = remember(bills, period) {
         bills.filter { it.isPaid && (it.paidAtMillis ?: 0L) in period.start until period.end }
@@ -317,31 +313,26 @@ fun AnalyticsScreen(
         ((totalIn - prevIn).toDouble() / prevIn.toDouble() * 100.0)
     } else if (totalIn > 0) 100.0 else 0.0
 
-    val insight = remember(totalOut, totalIn, outByCategory, dailyAvg, outChangePct, savingsRate) {
+    val insight = remember(totalOut, totalIn, outByCategory, dailyAvg, outChangePct, savingsRate, flow) {
         buildInsight(
             totalIn = totalIn,
             totalOut = totalOut,
-            topCategory = outByCategory.firstOrNull()?.key,
-            topCategoryAmount = outByCategory.firstOrNull()?.value ?: 0L,
+            topCategory = outByCategory.firstOrNull()?.categoryId?.let { categoriesById[it]?.name ?: "Lainnya" },
+            topCategoryAmount = outByCategory.firstOrNull()?.total ?: 0L,
             dailyAvg = dailyAvg,
             outChangePct = outChangePct,
-            savingsRate = savingsRate
+            savingsRate = savingsRate,
+            flow = flow
         )
     }
 
-    val categoryColors = listOf(
-        Color(0xFF4B48D6), Color(0xFF34C759), Color(0xFFFF9F0A),
-        Color(0xFFFF3B30), Color(0xFF5AC8FA), Color(0xFFAF52DE),
-        Color(0xFFFF2D55), Color(0xFF8E8E93)
-    )
-    val incomeColors = categoryColors.drop(2) + categoryColors.take(2)
 
     LazyColumn(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
             .background(Paper),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + LocalBottomBarInset.current),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -351,11 +342,11 @@ fun AnalyticsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("Analisis", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("Analisis", fontSize = SakuSp.HeadlineLarge, fontWeight = FontWeight.Bold, color = Ink)
                     Text(
                         monthLabel(period.start).replaceFirstChar { it.uppercase() },
                         color = Muted,
-                        fontSize = 13.sp
+                        fontSize = SakuSp.Label
                     )
                 }
                 ActionChip(
@@ -369,12 +360,9 @@ fun AnalyticsScreen(
 
         item {
             SegmentedChips(
-                options = periods.map { it.label },
+                options = periodLabels,
                 selectedIndex = selectedPeriod,
-                onSelect = {
-                    localPeriodIndex = it
-                    onPeriodIndexChange(it)
-                }
+                onSelect = onSelectPeriod
             )
         }
 
@@ -411,6 +399,34 @@ fun AnalyticsScreen(
             )
         }
 
+        if (flow.hasSavingsActivity) {
+            item {
+                SavingsCard(
+                    flow = flow,
+                    onOpenSaved = {
+                        onOpenHistory(
+                            HistoryFilter(
+                                type = "saved",
+                                startMillis = period.start,
+                                endMillis = period.end,
+                                title = "Ditabung/diinvestasikan · ${period.label}"
+                            )
+                        )
+                    },
+                    onOpenWithdrawn = {
+                        onOpenHistory(
+                            HistoryFilter(
+                                type = "withdrawn",
+                                startMillis = period.start,
+                                endMillis = period.end,
+                                title = "Dicairkan · ${period.label}"
+                            )
+                        )
+                    }
+                )
+            }
+        }
+
         item {
             if (totalOut == 0L) {
                 EmptyHint("Belum ada pengeluaran di periode ini.")
@@ -418,7 +434,7 @@ fun AnalyticsScreen(
                 SpendTrendCard(
                     series = series,
                     dailyAvg = dailyAvg,
-                    transactionCount = expenses.size,
+                    transactionCount = data.expenseCount,
                     onBarClick = { b ->
                         val label = bucketLabel(b.startMillis, series.unit)
                         val title = when (series.unit) {
@@ -444,7 +460,7 @@ fun AnalyticsScreen(
                 CompositionCard(
                     title = "Pengeluaran per kategori",
                     total = totalOut,
-                    slices = toSlices(outByCategory, categoryColors),
+                    slices = toSlices(outByCategory, categoriesById),
                     onSliceClick = { sl ->
                         onOpenHistory(
                             HistoryFilter(
@@ -481,7 +497,7 @@ fun AnalyticsScreen(
                 CompositionCard(
                     title = "Pemasukan per kategori",
                     total = totalIn,
-                    slices = toSlices(inByCategory, incomeColors),
+                    slices = toSlices(inByCategory, categoriesById),
                     onSliceClick = { sl ->
                         onOpenHistory(
                             HistoryFilter(
@@ -536,7 +552,8 @@ private fun buildInsight(
     topCategoryAmount: Long,
     dailyAvg: Long,
     outChangePct: Double,
-    savingsRate: Double?
+    savingsRate: Double?,
+    flow: FlowSummary
 ): String {
     val parts = mutableListOf<String>()
     if (totalOut == 0L && totalIn == 0L) {
@@ -555,11 +572,13 @@ private fun buildInsight(
     if (savingsRate != null) {
         val rate = savingsRate.roundToInt()
         when {
+            savingsRate < 0 && flow.withdrawn > 0L -> parts.add("Pengeluaran melebihi pemasukan; selisihnya sebagian ditutup dari pencairan tabungan/investasi.")
             savingsRate < 0 -> parts.add("Periode ini defisit — cek kategori yang bisa dipangkas.")
             savingsRate >= 20 -> parts.add("Kamu menabung $rate% dari pemasukan, di atas target 20%.")
             else -> parts.add("Kamu menabung $rate% dari pemasukan; targetnya 20% atau lebih.")
         }
     }
+    if (flow.saved > 0L) parts.add("Ditabung/diinvestasikan ${rupiah(flow.saved)}.")
     return parts.joinToString(" ")
 }
 
@@ -588,12 +607,12 @@ private fun NetHero(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Netto $periodLabel", color = HeroMuted, fontSize = 13.sp)
+            Text("Netto $periodLabel", color = HeroMuted, fontSize = SakuSp.Label)
             if (savingsRate != null) {
                 Text(
                     "Tabungan ${"%.0f".format(savingsRate)}%",
                     color = if (savingsRate >= 20) Green else if (savingsRate >= 0) Color.White else HeroLoss,
-                    fontSize = 12.sp,
+                    fontSize = SakuSp.Caption,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
@@ -606,7 +625,7 @@ private fun NetHero(
         Text(
             rupiah(net),
             color = if (net >= 0) Color.White else HeroLoss,
-            fontSize = 34.sp,
+            fontSize = SakuSp.Display,
             fontWeight = FontWeight.Bold,
             letterSpacing = (-0.5).sp,
             maxLines = 1,
@@ -625,7 +644,7 @@ private fun NetHero(
             }
             if (totalIn > 0L && totalOut > 0L) Spacer(Modifier.width(2.dp))
             if (totalOut > 0L) {
-                Box(Modifier.weight(totalOut.toFloat()).fillMaxHeight().background(Red))
+                Box(Modifier.weight(totalOut.toFloat()).fillMaxHeight().background(RedOnDark))
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -645,7 +664,7 @@ private fun NetHero(
                 value = totalOut,
                 changePct = outChangePct,
                 positiveIsGood = false,
-                dot = Red,
+                dot = RedOnDark,
                 modifier = Modifier.weight(1f),
                 onClick = if (totalOut > 0L) onOpenOut else null,
                 onClickLabel = "Lihat semua pengeluaran"
@@ -654,7 +673,7 @@ private fun NetHero(
         Spacer(Modifier.height(16.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(Panel))
         Spacer(Modifier.height(12.dp))
-        Text(insight, color = Color(0xFFE5E5EA), fontSize = 13.sp, lineHeight = 18.sp)
+        Text(insight, color = Color(0xFFE5E5EA), fontSize = SakuSp.Label, lineHeight = 18.sp)
     }
 }
 
@@ -677,7 +696,7 @@ private fun HeroFlow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).background(dot, CircleShape))
             Spacer(Modifier.width(6.dp))
-            Text(label, color = HeroMuted, fontSize = 12.sp)
+            Text(label, color = HeroMuted, fontSize = SakuSp.Caption)
             if (onClick != null) {
                 Spacer(Modifier.width(2.dp))
                 RowChevron(HeroMuted)
@@ -687,7 +706,7 @@ private fun HeroFlow(
         Text(
             rupiah(value),
             color = Color.White,
-            fontSize = 16.sp,
+            fontSize = SakuSp.BodyLarge,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -698,14 +717,14 @@ private fun HeroFlow(
                 Icon(
                     if (isUp) Icons.Filled.TrendingUp else Icons.Filled.TrendingDown,
                     null,
-                    tint = if (good) Green else Red,
+                    tint = if (good) Green else RedOnDark,
                     modifier = Modifier.size(14.dp)
                 )
                 Spacer(Modifier.width(4.dp))
                 Text(
                     "${if (isUp) "+" else ""}${changePct.roundToInt()}% vs lalu",
-                    color = if (good) Green else Red,
-                    fontSize = 11.sp,
+                    color = if (good) Green else RedOnDark,
+                    fontSize = SakuSp.Caption,
                     fontWeight = FontWeight.Medium
                 )
             }
@@ -736,12 +755,12 @@ private fun SpendTrendCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Pengeluaran ${series.unit}", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ink)
+            Text("Pengeluaran ${series.unit}", fontWeight = FontWeight.Bold, fontSize = SakuSp.BodyLarge, color = Ink)
             if (peakIndex >= 0) {
                 Text(
                     "Tertinggi ${bucketLabel(series.buckets[peakIndex].startMillis, series.unit)} · ${rupiah(max)}",
                     color = Muted,
-                    fontSize = 12.sp,
+                    fontSize = SakuSp.Caption,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -779,9 +798,9 @@ private fun SpendTrendCard(
         }
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(bucketLabel(series.buckets.first().startMillis, series.unit), color = Muted, fontSize = 11.sp)
+            Text(bucketLabel(series.buckets.first().startMillis, series.unit), color = Muted, fontSize = SakuSp.Caption)
             if (series.buckets.size > 1) {
-                Text(bucketLabel(series.buckets.last().startMillis, series.unit), color = Muted, fontSize = 11.sp)
+                Text(bucketLabel(series.buckets.last().startMillis, series.unit), color = Muted, fontSize = SakuSp.Caption)
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -849,14 +868,14 @@ private fun StatCell(
     onClickLabel: String = ""
 ) {
     Column(if (onClick != null) modifier.tappable(onClickLabel, onClick).padding(vertical = 2.dp) else modifier) {
-        Text(label, color = Muted, fontSize = 12.sp)
+        Text(label, color = Muted, fontSize = SakuSp.Caption)
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 value,
                 color = valueColor,
                 fontWeight = FontWeight.Bold,
-                fontSize = 15.sp,
+                fontSize = SakuSp.BodyLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false)
@@ -888,8 +907,8 @@ private fun CompositionCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ink)
-            Text(rupiah(total), color = Muted, fontSize = 13.sp)
+            Text(title, fontWeight = FontWeight.Bold, fontSize = SakuSp.BodyLarge, color = Ink)
+            Text(rupiah(total), color = Muted, fontSize = SakuSp.Label)
         }
         Spacer(Modifier.height(12.dp))
         Row(
@@ -930,17 +949,17 @@ private fun CompositionCard(
                         s.label,
                         color = Ink,
                         fontWeight = FontWeight.Medium,
-                        fontSize = 13.sp,
+                        fontSize = SakuSp.Label,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text(rupiah(s.amount), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text(rupiah(s.amount), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = SakuSp.Label)
                     Text(
                         "${pct.roundToInt()}%",
                         color = Muted,
-                        fontSize = 12.sp,
+                        fontSize = SakuSp.Caption,
                         textAlign = TextAlign.End,
                         modifier = Modifier.width(40.dp)
                     )
@@ -961,7 +980,7 @@ private fun TopExpensesCard(items: List<TransactionEntity>, onItemClick: (Transa
             .background(CardBg)
             .padding(16.dp)
     ) {
-        Text("Pengeluaran terbesar", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ink)
+        Text("Pengeluaran terbesar", fontWeight = FontWeight.Bold, fontSize = SakuSp.BodyLarge, color = Ink)
         Spacer(Modifier.height(12.dp))
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items.forEach { t ->
@@ -977,17 +996,17 @@ private fun TopExpensesCard(items: List<TransactionEntity>, onItemClick: (Transa
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                displayCategory(t.category.ifBlank { t.note.ifBlank { "Pengeluaran" } }),
+                                displayCategory(t.note.ifBlank { LocalCategories.current[t.categoryId]?.name ?: "Pengeluaran" }),
                                 fontWeight = FontWeight.Medium,
                                 color = Ink,
-                                fontSize = 14.sp,
+                                fontSize = SakuSp.Body,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Text(formatDate(t.dateMillis), color = Muted, fontSize = 11.sp)
+                            Text(formatDate(t.dateMillis), color = Muted, fontSize = SakuSp.Caption)
                         }
                         Spacer(Modifier.width(8.dp))
-                        Text(rupiah(t.amount), color = Red, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text(rupiah(t.amount), color = Red, fontWeight = FontWeight.SemiBold, fontSize = SakuSp.Label)
                         RowChevron()
                     }
                     Spacer(Modifier.height(6.dp))
@@ -1007,6 +1026,72 @@ private fun TopExpensesCard(items: List<TransactionEntity>, onItemClick: (Transa
 }
 
 @Composable
+private fun SavingsCard(
+    flow: FlowSummary,
+    onOpenSaved: () -> Unit,
+    onOpenWithdrawn: () -> Unit
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(CardBg)
+            .padding(16.dp)
+    ) {
+        Text("Ditabung/diinvestasikan", fontWeight = FontWeight.Bold, fontSize = SakuSp.BodyLarge, color = Ink)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "Bukan pengeluaran: uang pindah dari rekening ke aset.",
+            color = Muted,
+            fontSize = SakuSp.Caption
+        )
+        Spacer(Modifier.height(8.dp))
+        SavingsRow(
+            label = "Ditabung/diinvestasikan",
+            value = rupiah(flow.saved),
+            onClick = if (flow.saved > 0L) onOpenSaved else null,
+            clickLabel = "Lihat semua setoran"
+        )
+        Box(Modifier.fillMaxWidth().height(1.dp).background(LineColor))
+        SavingsRow(
+            label = "Dicairkan",
+            value = rupiah(flow.withdrawn),
+            onClick = if (flow.withdrawn > 0L) onOpenWithdrawn else null,
+            clickLabel = "Lihat semua pencairan"
+        )
+        Box(Modifier.fillMaxWidth().height(1.dp).background(LineColor))
+        SavingsRow(
+            label = "Bersih ditabung",
+            value = (if (flow.savedNet < 0) "−" else "") + rupiah(abs(flow.savedNet)),
+            bold = true
+        )
+        flow.savedShareOfIncome?.let { share ->
+            Spacer(Modifier.height(6.dp))
+            Text("${share.roundToInt()}% dari pemasukan periode ini", color = Muted, fontSize = SakuSp.Caption)
+        }
+    }
+}
+
+@Composable
+private fun SavingsRow(
+    label: String,
+    value: String,
+    onClick: (() -> Unit)? = null,
+    clickLabel: String = "",
+    bold: Boolean = false
+) {
+    val base = Modifier.fillMaxWidth()
+    Row(
+        (if (onClick != null) base.tappable(clickLabel) { onClick() } else base).padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = Ink, fontSize = SakuSp.Body, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal)
+        Text(value, color = Ink, fontSize = SakuSp.Body, fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold)
+    }
+}
+
+@Composable
 private fun AccountsCard(
     accounts: List<AccountEntity>,
     spentByAccount: Map<String, Long>,
@@ -1019,10 +1104,10 @@ private fun AccountsCard(
             .background(CardBg)
             .padding(16.dp)
     ) {
-        Text("Rekening", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ink)
+        Text("Rekening", fontWeight = FontWeight.Bold, fontSize = SakuSp.BodyLarge, color = Ink)
         Spacer(Modifier.height(8.dp))
         if (accounts.isEmpty()) {
-            Text("Belum ada rekening.", color = Muted, fontSize = 13.sp)
+            Text("Belum ada rekening.", color = Muted, fontSize = SakuSp.Label)
             return@Column
         }
         accounts.sortedByDescending { it.balance }.forEachIndexed { i, a ->
@@ -1049,26 +1134,34 @@ private fun AccountsCard(
                         a.name,
                         fontWeight = FontWeight.Medium,
                         color = Ink,
-                        fontSize = 14.sp,
+                        fontSize = SakuSp.Body,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         if (spent > 0L) "Keluar ${rupiah(spent)} periode ini" else "Tidak ada pengeluaran",
                         color = Muted,
-                        fontSize = 11.sp
+                        fontSize = SakuSp.Caption
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                Text(rupiah(a.balance), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text(rupiah(a.balance), color = if (a.isCredit) Credit else Ink, fontWeight = FontWeight.SemiBold, fontSize = SakuSp.Body)
                 RowChevron()
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(LineColor))
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Total saldo", fontWeight = FontWeight.Bold, color = Ink, fontSize = 14.sp)
-            Text(rupiah(accounts.sumOf { it.balance }), fontWeight = FontWeight.Bold, color = Ink, fontSize = 14.sp)
+            Text("Total saldo", fontWeight = FontWeight.Bold, color = Ink, fontSize = SakuSp.Body)
+            Text(rupiah(accounts.sumOf { it.balance }), fontWeight = FontWeight.Bold, color = Ink, fontSize = SakuSp.Body)
+        }
+        val creditOwed = accounts.creditOwedTotal()
+        if (creditOwed > 0L) {
+            Spacer(Modifier.height(4.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Termasuk kewajiban kredit", color = Muted, fontSize = SakuSp.Caption)
+                Text("-" + rupiah(creditOwed), color = Credit, fontWeight = FontWeight.SemiBold, fontSize = SakuSp.Caption)
+            }
         }
     }
 }
@@ -1091,7 +1184,7 @@ private fun ObligationsCard(
             .background(CardBg)
             .padding(16.dp)
     ) {
-        Text("Utang, piutang & tagihan", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ink)
+        Text("Utang, piutang & tagihan", fontWeight = FontWeight.Bold, fontSize = SakuSp.BodyLarge, color = Ink)
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth()) {
             StatCell(
@@ -1116,7 +1209,7 @@ private fun ObligationsCard(
             Text(
                 "$overdueCount utang/piutang lewat jatuh tempo",
                 color = Red,
-                fontSize = 12.sp,
+                fontSize = SakuSp.Caption,
                 fontWeight = FontWeight.SemiBold
             )
         }

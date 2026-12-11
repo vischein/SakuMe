@@ -1,4 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SakuMe</string>
+    <string name="nav_home">Beranda</string>
+    <string name="nav_analytics">Analisis</string>
+    <string name="nav_bills">Tagihan</string>
+    <string name="nav_goals">Tabungan</string>
+    <string name="nav_invest">Investasi</string>
+    <string name="nav_debts">Piutang</string>
+    <string name="nav_quick_transaction">Transaksi</string>
+    <string name="nav_quick_cash">Tarik Tunai</string>
+    <string name="nav_quick_transfer">Transfer</string>
+    <string name="nav_quick_bill">Tagihan</string>
+    <string name="nav_quick_investment">Investasi</string>
+    <string name="nav_quick_goal">Tabungan</string>
+    <string name="nav_quick_debt">Piutang / Utang</string>
+    <string name="nav_quick_add">Tambah</string>
+    <string name="nav_quick_add_item">Tambah %1$s</string>
+    <string name="nav_quick_menu_open">Buka menu tambah</string>
+    <string name="nav_quick_menu_close">Tutup menu tambah</string>
 </resources>

@@ -1,9 +1,12 @@
 package com.sakume.personalfinance.ui
 
+import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.Build
 import android.os.SystemClock
 import android.util.Base64
+import android.view.WindowManager
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.runtime.getValue
@@ -58,6 +61,17 @@ object AppLock {
     fun isEnabled(context: Context): Boolean {
         val p = prefs(context)
         return p.getBoolean(KEY_ENABLED, false) && p.contains(KEY_HASH) && p.contains(KEY_SALT)
+    }
+
+    fun applyRecentsPrivacy(activity: Activity) {
+        val protect = isEnabled(activity)
+        if (Build.VERSION.SDK_INT >= 33) {
+            activity.setRecentsScreenshotEnabled(!protect)
+        } else if (protect) {
+            activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
     }
 
     fun onBackgrounded() {

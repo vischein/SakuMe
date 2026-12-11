@@ -30,6 +30,7 @@ private val SakuMeColorScheme = lightColorScheme(
 fun SakuMeTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = SakuMeColorScheme,
+        typography = SakuTypography,
         content = content
     )
 }

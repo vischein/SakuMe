@@ -70,6 +70,12 @@ import com.sakume.personalfinance.ui.theme.Red
 import com.sakume.personalfinance.ui.theme.RedSoft
 import java.text.NumberFormat
 import java.util.Locale
+import com.sakume.personalfinance.ui.components.LocalBottomBarInset
+import androidx.compose.foundation.layout.PaddingValues
+import com.sakume.personalfinance.ui.theme.SakuSp
+import androidx.compose.foundation.layout.heightIn
+import com.sakume.personalfinance.ui.components.Chip
+import com.sakume.personalfinance.ui.components.inkSwitchColors
 
 @Composable
 fun SettingsScreen(
@@ -77,13 +83,13 @@ fun SettingsScreen(
     accounts: List<AccountEntity> = emptyList(),
     onBack: () -> Unit,
     onOpenBackup: () -> Unit,
+    onOpenCategories: () -> Unit = {},
     onAddSalary: () -> Unit,
     onEditSalary: (SalaryScheduleEntity) -> Unit = {},
     onToggleSalary: (SalaryScheduleEntity, Boolean) -> Unit = { _, _ -> },
     onDeleteSalary: (SalaryScheduleEntity) -> Unit = {}
 ) {
     val context = LocalContext.current
-    var trailingZeros by remember { mutableStateOf(AppPrefs.trailingZeros(context)) }
     var notifEnabled by remember { mutableStateOf(AppPrefs.notificationsEnabled(context)) }
     var catchupDays by remember { mutableStateOf(AppPrefs.maxCatchupDays(context)) }
     var billReminder by remember { mutableStateOf(AppPrefs.billReminderEnabled(context)) }
@@ -207,7 +213,7 @@ fun SettingsScreen(
             }
             Text(
                 "Pengaturan",
-                fontSize = 22.sp,
+                fontSize = SakuSp.Headline,
                 fontWeight = FontWeight.Bold,
                 color = Ink
             )
@@ -215,6 +221,7 @@ fun SettingsScreen(
 
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(bottom = LocalBottomBarInset.current),
             modifier = Modifier.fillMaxSize()
         ) {
             item {
@@ -222,14 +229,14 @@ fun SettingsScreen(
                     Text(
                         "Pemasukan yang masuk sendiri ke rekening sesuai jadwal. Cocok untuk gaji, uang saku, atau pemasukan rutin.",
                         color = Muted,
-                        fontSize = 12.sp,
+                        fontSize = SakuSp.Caption,
                         modifier = Modifier.padding(bottom = 10.dp)
                     )
                     if (salaries.isEmpty()) {
                         Text(
                             "Belum ada jadwal gaji.",
                             color = Muted,
-                            fontSize = 13.sp,
+                            fontSize = SakuSp.Label,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
@@ -252,7 +259,7 @@ fun SettingsScreen(
                     Spacer(Modifier.height(12.dp))
                     Button(
                         onClick = onAddSalary,
-                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Ink)
                     ) {
@@ -262,11 +269,11 @@ fun SettingsScreen(
                     }
 
                     Spacer(Modifier.height(18.dp))
-                    Text("Batas mengejar jadwal terlewat", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Batas mengejar jadwal terlewat", color = Ink, fontSize = SakuSp.Label, fontWeight = FontWeight.SemiBold)
                     Text(
                         "Dalam hari. Mencegah ratusan transaksi retroaktif jika app lama tidak dibuka. Berlaku juga untuk setor investasi dan tabungan otomatis.",
                         color = Muted,
-                        fontSize = 12.sp,
+                        fontSize = SakuSp.Caption,
                         modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -285,32 +292,6 @@ fun SettingsScreen(
             }
 
             item {
-                SettingsSection(icon = Icons.Filled.Tune, title = "Input nominal") {
-                    Text(
-                        "Jumlah nol otomatis di belakang saat mengisi field Nominal. " +
-                            "Ketik 5 → ${exampleAmount(5, trailingZeros)}. " +
-                            "Pilih Off untuk nominal exact (mis. 5.696).",
-                        color = Muted,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(bottom = 10.dp)
-                    )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(AppPrefs.OPTIONS.size) { idx ->
-                            val n = AppPrefs.OPTIONS[idx]
-                            val selected = trailingZeros == n
-                            Chip(
-                                label = AppPrefs.zerosLabel(n),
-                                selected = selected
-                            ) {
-                                trailingZeros = n
-                                AppPrefs.setTrailingZeros(context, n)
-                            }
-                        }
-                    }
-                }
-            }
-
-            item {
                 SettingsSection(icon = Icons.Filled.Notifications, title = "Notifikasi") {
                     Row(
                         Modifier.fillMaxWidth(),
@@ -318,12 +299,12 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text("Notifikasi", fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 14.sp)
+                            Text("Notifikasi", fontWeight = FontWeight.SemiBold, color = Ink, fontSize = SakuSp.Body)
                             Text(
                                 "Saklar utama. Gaji, setor investasi, dan pengingat tagihan hanya muncul kalau ini aktif. " +
                                     "Jadwal tetap diproses di background walau dimatikan.",
                                 color = Muted,
-                                fontSize = 12.sp
+                                fontSize = SakuSp.Caption
                             )
                         }
                         Switch(
@@ -349,13 +330,13 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text("Pengingat tagihan & utang", fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 14.sp)
+                            Text("Pengingat tagihan & utang", fontWeight = FontWeight.SemiBold, color = Ink, fontSize = SakuSp.Body)
                             Text(
                                 "Satu notifikasi di hari tagihan jatuh tempo. Mengikuti tanggal jatuh tempo yang kamu isi " +
                                     "di tiap tagihan (PayLater tanggal 1, kartu kredit tanggal 17, dst). " +
                                     "Utang dan piutang yang punya tanggal jatuh tempo ikut diingatkan.",
                                 color = Muted,
-                                fontSize = 12.sp
+                                fontSize = SakuSp.Caption
                             )
                         }
                         Switch(
@@ -376,7 +357,7 @@ fun SettingsScreen(
 
                     if (billReminder && notifEnabled) {
                         Spacer(Modifier.height(12.dp))
-                        Text("Jam pengingat", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Jam pengingat", color = Ink, fontSize = SakuSp.Label, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(6.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(AppPrefs.REMINDER_HOURS.size) { idx ->
@@ -389,7 +370,7 @@ fun SettingsScreen(
                             }
                         }
                         Spacer(Modifier.height(12.dp))
-                        Text("Ingatkan juga lebih awal", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Ingatkan juga lebih awal", color = Ink, fontSize = SakuSp.Label, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(6.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(AppPrefs.EARLY_OPTIONS.size) { idx ->
@@ -406,23 +387,18 @@ fun SettingsScreen(
 
             item {
                 SettingsSection(icon = Icons.Filled.Lock, title = "Keamanan") {
-                    val switchColors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = Ink,
-                        uncheckedThumbColor = Color.White,
-                        uncheckedTrackColor = Muted
-                    )
+                    val switchColors = inkSwitchColors()
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text("Kunci aplikasi (PIN)", fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 14.sp)
+                            Text("Kunci aplikasi (PIN)", fontWeight = FontWeight.SemiBold, color = Ink, fontSize = SakuSp.Body)
                             Text(
                                 "Minta PIN 4 atau 6 digit saat membuka SakuMe.",
                                 color = Muted,
-                                fontSize = 12.sp
+                                fontSize = SakuSp.Caption
                             )
                         }
                         Switch(
@@ -443,12 +419,12 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text("Biometrik", fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 14.sp)
+                                Text("Biometrik", fontWeight = FontWeight.SemiBold, color = Ink, fontSize = SakuSp.Body)
                                 Text(
                                     if (biometricAvailable) "Buka dengan sidik jari atau wajah. PIN tetap jadi cadangan."
                                     else "Belum ada sidik jari/wajah yang terdaftar di perangkat ini.",
                                     color = Muted,
-                                    fontSize = 12.sp
+                                    fontSize = SakuSp.Caption
                                 )
                             }
                             Switch(
@@ -463,7 +439,7 @@ fun SettingsScreen(
                         }
 
                         Spacer(Modifier.height(14.dp))
-                        Text("Kunci otomatis setelah ditinggalkan", fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 14.sp)
+                        Text("Kunci otomatis setelah ditinggalkan", fontWeight = FontWeight.SemiBold, color = Ink, fontSize = SakuSp.Body)
                         Spacer(Modifier.height(8.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(AppLock.TIMEOUT_OPTIONS) { ms ->
@@ -485,7 +461,7 @@ fun SettingsScreen(
                         Spacer(Modifier.height(14.dp))
                         Button(
                             onClick = { pinError = null; pinFlow = "verify_change" },
-                            modifier = Modifier.fillMaxWidth().height(44.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Ink)
                         ) {
@@ -495,10 +471,29 @@ fun SettingsScreen(
 
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        "PIN tidak bisa dipulihkan. Jika lupa, satu-satunya cara adalah menghapus data aplikasi lalu restore dari backup.",
+                        "PIN tidak bisa dipulihkan. Jika lupa, satu-satunya cara adalah menghapus data aplikasi lalu pulihkan dari backup (butuh password backup).",
                         color = Muted,
-                        fontSize = 12.sp
+                        fontSize = SakuSp.Caption
                     )
+                }
+            }
+
+            item {
+                SettingsSection(icon = Icons.Filled.Tune, title = "Kategori transaksi") {
+                    Text(
+                        "Tambah, ubah, atau hapus kategori pengeluaran dan pemasukan. Kategori sistem tidak bisa dihapus.",
+                        color = Muted,
+                        fontSize = SakuSp.Caption,
+                        modifier = Modifier.padding(bottom = 10.dp)
+                    )
+                    Button(
+                        onClick = onOpenCategories,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Ink)
+                    ) {
+                        Text("Kelola kategori")
+                    }
                 }
             }
 
@@ -506,16 +501,16 @@ fun SettingsScreen(
                 SettingsSection(icon = Icons.Filled.Backup, title = "Backup & restore") {
                     Text(
                         "Backup otomatis, daftar backup per tanggal, dan restore. " +
-                            "File backup dienkripsi AES-256-GCM dengan kunci perangkat. " +
-                            "Database dilindungi SQLCipher. Backup perangkat hanya bisa " +
-                            "di-restore di perangkat yang sama; untuk pindah perangkat gunakan export ber-password.",
+                            "Database dilindungi SQLCipher. Atur password backup agar file backup (AES-256-GCM) " +
+                            "bisa dipulihkan di HP lain atau setelah install ulang. Tanpa password backup, file " +
+                            "hanya bisa dibuka di HP ini. Password tidak bisa dipulihkan, jadi simpan baik-baik.",
                         color = Muted,
-                        fontSize = 12.sp,
+                        fontSize = SakuSp.Caption,
                         modifier = Modifier.padding(bottom = 10.dp)
                     )
                     Button(
                         onClick = onOpenBackup,
-                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Ink)
                     ) {
@@ -528,9 +523,9 @@ fun SettingsScreen(
                 SettingsSection(icon = Icons.Filled.Tune, title = "Tentang data") {
                     Text(
                         "Skala uang: 1 unit = Rp1 (rupiah utuh, bukan sen).\n" +
-                            "Versi app: 1.4.0 · Room schema v15 · SQLCipher aktif",
+                            "Versi app: 1.4.0 · Room schema v16 · SQLCipher aktif",
                         color = Muted,
-                        fontSize = 12.sp,
+                        fontSize = SakuSp.Caption,
                         lineHeight = 18.sp
                     )
                 }
@@ -556,7 +551,7 @@ private fun SettingsSection(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(icon, contentDescription = null, tint = Ink, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ink)
+                Text(title, fontWeight = FontWeight.Bold, fontSize = SakuSp.BodyLarge, color = Ink)
             }
             Spacer(Modifier.height(10.dp))
             content()
@@ -588,18 +583,18 @@ private fun SalaryRow(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                Text(s.note, fontWeight = FontWeight.Bold, color = Ink, fontSize = 14.sp)
+                Text(s.note, fontWeight = FontWeight.Bold, color = Ink, fontSize = SakuSp.Body)
                 Text(
                     listOf(rupiah(s.amount), freqLabel(s.frequency), "jam " + s.hourOfDay.toString().padStart(2, '0') + ":00")
                         .joinToString(" · "),
                     color = Ink,
-                    fontSize = 12.sp,
+                    fontSize = SakuSp.Caption,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     "Ke $accountName" + if (s.lastRunMillis != null) " · terakhir ${formatDate(s.lastRunMillis)}" else "",
                     color = Muted,
-                    fontSize = 12.sp
+                    fontSize = SakuSp.Caption
                 )
             }
             Switch(
@@ -618,7 +613,7 @@ private fun SalaryRow(
             Text(
                 "Edit",
                 color = Color.White,
-                fontSize = 12.sp,
+                fontSize = SakuSp.Caption,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
@@ -631,7 +626,7 @@ private fun SalaryRow(
             Text(
                 "Hapus",
                 color = Red,
-                fontSize = 12.sp,
+                fontSize = SakuSp.Caption,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
@@ -645,27 +640,3 @@ private fun SalaryRow(
     }
 }
 
-@Composable
-private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Text(
-        text = label,
-        color = if (selected) Color.White else Ink,
-        fontSize = 13.sp,
-        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-        modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) Ink else Color(0xFFF0F0F3))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp)
-    )
-}
-
-private fun exampleAmount(prefix: Int, zeros: Int): String {
-    if (zeros <= 0) return "Rp$prefix (exact)"
-    val full = prefix.toString() + "0".repeat(zeros)
-    return try {
-        "Rp" + NumberFormat.getInstance(Locale("id", "ID")).format(full.toLong())
-    } catch (_: Exception) {
-        "Rp$full"
-    }
-}

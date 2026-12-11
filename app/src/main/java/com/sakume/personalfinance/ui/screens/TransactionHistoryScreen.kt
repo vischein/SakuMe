@@ -58,9 +58,13 @@ import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.SouthWest
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material3.Button
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,6 +74,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -97,13 +103,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sakume.personalfinance.data.AccountEntity
+import com.sakume.personalfinance.data.FlowKind
 import com.sakume.personalfinance.data.TransactionEntity
-import com.sakume.personalfinance.ui.buildDisplayTransactions
+import com.sakume.personalfinance.data.classifyFlow
+import com.sakume.personalfinance.data.countsAsExpense
+import com.sakume.personalfinance.data.countsAsIncome
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sakume.personalfinance.ui.FinanceViewModel
+import com.sakume.personalfinance.ui.HISTORY_PAGE_SIZE
+import com.sakume.personalfinance.ui.HistoryEntry
+import com.sakume.personalfinance.ui.HistoryRequest
+import com.sakume.personalfinance.ui.HistoryType
+import kotlinx.coroutines.flow.emptyFlow
 import com.sakume.personalfinance.ui.components.ActionChip
 import com.sakume.personalfinance.ui.components.TransactionRow
 import com.sakume.personalfinance.ui.dayHeaderLabel
 import com.sakume.personalfinance.ui.displayCategory
+import com.sakume.personalfinance.ui.LocalCategories
 import com.sakume.personalfinance.ui.formatDate
+import com.sakume.personalfinance.ui.formatTime
 import com.sakume.personalfinance.ui.rupiah
 import com.sakume.personalfinance.ui.startOfDayMillis
 import com.sakume.personalfinance.ui.startOfMonthMillis
@@ -116,8 +134,11 @@ import com.sakume.personalfinance.ui.theme.Muted
 import com.sakume.personalfinance.ui.theme.Paper
 import com.sakume.personalfinance.ui.theme.Red
 import com.sakume.personalfinance.ui.theme.RedSoft
-import com.sakume.personalfinance.ui.transactionAccountLabel
 import java.util.Calendar
+import com.sakume.personalfinance.ui.components.LocalBottomBarInset
+import com.sakume.personalfinance.ui.theme.SakuSp
+import com.sakume.personalfinance.ui.components.touchTarget
+import com.sakume.personalfinance.ui.theme.GreenDeep
 
 data class HistoryFilter(
     val type: String? = null,
@@ -128,14 +149,54 @@ data class HistoryFilter(
     val title: String? = null
 )
 
-private fun HistoryFilter.matches(t: TransactionEntity): Boolean {
-    if (type != null || categories != null) {
+val HistoryFilterSaver: Saver<HistoryFilter?, Any> = listSaver<HistoryFilter?, Any?>(
+    save = { f ->
+        if (f == null) {
+            emptyList()
+        } else {
+            listOf(
+                f.type,
+                f.categories?.toCollection(ArrayList<String>()),
+                f.startMillis,
+                f.endMillis,
+                f.accountId,
+                f.title
+            )
+        }
+    },
+    restore = { l ->
+        if (l.size < 6) {
+            null
+        } else {
+            HistoryFilter(
+                type = l[0] as String?,
+                categories = (l[1] as? List<*>)?.filterIsInstance<String>()?.toSet(),
+                startMillis = l[2] as Long?,
+                endMillis = l[3] as Long?,
+                accountId = l[4] as String?,
+                title = l[5] as String?
+            )
+        }
+    }
+)
+
+internal fun HistoryFilter.matches(t: TransactionEntity): Boolean {
+    if (type != null) {
+        val kind = classifyFlow(t)
+        val ok = when (type.lowercase()) {
+            "income" -> kind.countsAsIncome
+            "expense" -> kind.countsAsExpense
+            "saved" -> kind == FlowKind.SAVED
+            "withdrawn" -> kind == FlowKind.WITHDRAWN
+            else -> false
+        }
+        if (!ok) return false
+    } else if (categories != null) {
         val isIncome = t.type.equals("income", true)
         val isExpense = t.type.equals("expense", true)
         if (!isIncome && !isExpense) return false
-        if (type != null && !t.type.equals(type, true)) return false
     }
-    if (categories != null && normalizeCategory(t.category.ifBlank { t.note }) !in categories) return false
+    if (categories != null && t.categoryId !in categories) return false
     if (startMillis != null && t.dateMillis < startMillis) return false
     if (endMillis != null && t.dateMillis >= endMillis) return false
     return true
@@ -149,22 +210,6 @@ private enum class HistoryPeriod(val label: String) {
     DAY("Tanggal")
 }
 
-private enum class HistoryType(val label: String) {
-    ALL("Semua"),
-    IN("Masuk"),
-    OUT("Keluar"),
-    INTERNAL("Transfer")
-}
-
-private class HistoryEntry(
-    val t: TransactionEntity,
-    val accountLabel: String,
-    val internal: Boolean,
-    val search: String
-) {
-    val isIncome: Boolean get() = t.type.equals("income", true)
-}
-
 private class DayGroup(
     val dayStart: Long,
     val label: String,
@@ -173,10 +218,6 @@ private class DayGroup(
     val expense: Long,
     val hasFlow: Boolean
 ) {
-    val net: Long get() = income - expense
-}
-
-private class FlowTotals(val income: Long, val expense: Long) {
     val net: Long get() = income - expense
 }
 
@@ -208,17 +249,20 @@ private fun cardShape(index: Int, lastIndex: Int): RoundedCornerShape {
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun TransactionHistoryScreen(
+    vm: FinanceViewModel,
     accounts: List<AccountEntity>,
-    tx: List<TransactionEntity>,
     onBack: () -> Unit,
     onDeleteMany: (List<String>) -> Unit = {},
+    onEditTransaction: (TransactionEntity) -> Unit = {},
+    onDeleteTransaction: (TransactionEntity) -> Unit = {},
     accountFilter: String? = null,
-    initialFilter: HistoryFilter? = null
+    initialFilter: HistoryFilter? = null,
+    lockedTxIds: Set<String> = emptySet()
 ) {
-    var activeFilter by remember(initialFilter) { mutableStateOf(initialFilter) }
+    var activeFilter by rememberSaveable(initialFilter, stateSaver = HistoryFilterSaver) { mutableStateOf(initialFilter) }
     var period by rememberSaveable { mutableStateOf(HistoryPeriod.ALL) }
     var typeFilter by rememberSaveable { mutableStateOf(HistoryType.ALL) }
     var dayMillis by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -226,6 +270,7 @@ fun TransactionHistoryScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var selectionMode by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<String>()) }
+    var selectedDetail by remember { mutableStateOf<TransactionEntity?>(null) }
 
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -233,56 +278,30 @@ fun TransactionHistoryScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val listState = rememberLazyListState()
 
-    val visibleTransactions = remember(tx, accounts, accountFilter, activeFilter) {
-        val f = activeFilter
-        val accountId = f?.accountId ?: accountFilter
-        val source = tx.filter { t ->
-            (accountId == null || t.accountId == accountId) && (f == null || f.matches(t))
+    val categoriesById = LocalCategories.current
+    val request = remember(activeFilter, accountFilter, period, dayMillis, typeFilter, query) {
+        val range: Pair<Long?, Long?> = when (period) {
+            HistoryPeriod.ALL -> null to null
+            HistoryPeriod.TODAY -> startOfDayMillis().let { it to nextDayMillis(it) }
+            HistoryPeriod.WEEK -> startOfWeekMillis() to null
+            HistoryPeriod.MONTH -> startOfMonthMillis() to null
+            HistoryPeriod.DAY -> dayMillis?.let { d -> startOfDayMillis(d).let { it to nextDayMillis(it) } } ?: (null to null)
         }
-        buildDisplayTransactions(source, accounts)
+        HistoryRequest(
+            base = activeFilter,
+            accountId = activeFilter?.accountId ?: accountFilter,
+            periodStart = range.first,
+            periodEnd = range.second,
+            type = typeFilter,
+            text = query.trim()
+        )
     }
-
-    val entries = remember(visibleTransactions, accounts) {
-        visibleTransactions.map { t ->
-            val label = transactionAccountLabel(t, accounts)
-            HistoryEntry(
-                t = t,
-                accountLabel = label,
-                internal = t.transferGroupId != null || t.type.startsWith("transfer", true),
-                search = "${t.note} ${t.category} ${displayCategory(t.note.ifBlank { t.category })} $label".lowercase()
-            )
-        }
+    var limit by rememberSaveable(activeFilter, accountFilter, period, dayMillis, typeFilter, query) {
+        mutableStateOf(HISTORY_PAGE_SIZE)
     }
-
-    val filtered = remember(entries, period, dayMillis, typeFilter, query) {
-        val range: LongRange? = when (period) {
-            HistoryPeriod.ALL -> null
-            HistoryPeriod.TODAY -> startOfDayMillis().let { it until nextDayMillis(it) }
-            HistoryPeriod.WEEK -> startOfWeekMillis()..Long.MAX_VALUE
-            HistoryPeriod.MONTH -> startOfMonthMillis()..Long.MAX_VALUE
-            HistoryPeriod.DAY -> dayMillis?.let { d -> startOfDayMillis(d).let { it until nextDayMillis(it) } }
-        }
-        val q = query.trim().lowercase()
-        entries.filter { e ->
-            (range == null || e.t.dateMillis in range) &&
-                when (typeFilter) {
-                    HistoryType.ALL -> true
-                    HistoryType.IN -> !e.internal && e.isIncome
-                    HistoryType.OUT -> !e.internal && !e.isIncome
-                    HistoryType.INTERNAL -> e.internal
-                } &&
-                (q.isEmpty() || e.search.contains(q))
-        }
-    }
-
-    val totals = remember(filtered) {
-        var inc = 0L
-        var out = 0L
-        filtered.forEach { e ->
-            if (!e.internal) if (e.isIncome) inc += e.t.amount else out += e.t.amount
-        }
-        FlowTotals(inc, out)
-    }
+    val contentFlow = remember(request, limit) { vm.history(request, limit) }
+    val content by contentFlow.collectAsStateWithLifecycle(vm.cachedHistory(request))
+    val filtered = content?.entries.orEmpty()
 
     val groups = remember(filtered) {
         val today = startOfDayMillis()
@@ -310,9 +329,12 @@ fun TransactionHistoryScreen(
         }
     }
 
-    val visibleIds = remember(filtered) { filtered.mapTo(HashSet()) { it.t.id } }
+    val idsFlow = remember(request, selectionMode) { if (selectionMode) vm.historyIds(request) else emptyFlow() }
+    val matching by idsFlow.collectAsStateWithLifecycle(null)
+    val allIds = matching?.takeIf { it.first == request }?.second
+    val visibleIds: Set<String> = remember(filtered, allIds) { allIds ?: filtered.mapTo(HashSet()) { it.t.id } }
     val selectedVisible = remember(selected, visibleIds) { selected.filterTo(HashSet()) { it in visibleIds } }
-    val allSelected = visibleIds.isNotEmpty() && selectedVisible.size == visibleIds.size
+    val allSelected = allIds != null && allIds.isNotEmpty() && selectedVisible.size == allIds.size
 
     fun exitSelection() {
         selectionMode = false
@@ -375,13 +397,13 @@ fun TransactionHistoryScreen(
     val hasActiveControls = period != HistoryPeriod.ALL || typeFilter != HistoryType.ALL || f != null
     val canReset = hasActiveControls || query.isNotBlank()
     val bottomPad by animateDpAsState(if (selectionMode) 104.dp else 24.dp, tween(220), label = "historyBottomPad")
-    val dividerStart by animateDpAsState(if (selectionMode) 96.dp else 64.dp, tween(200), label = "historyDividerStart")
+    val dividerStart = 64.dp
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             HistoryHeader(
                 title = title,
-                subtitle = if (selectionMode) "Ketuk tanggal untuk pilih semua di hari itu" else "${filtered.size} transaksi",
+                subtitle = if (selectionMode) "Ketuk tanggal untuk pilih semua di hari itu" else "${content?.count ?: 0} transaksi",
                 selectionMode = selectionMode,
                 selectedCount = selectedVisible.size,
                 allSelected = allSelected,
@@ -390,7 +412,7 @@ fun TransactionHistoryScreen(
                 onToggleSearch = { if (searchOpen) closeSearch() else searchOpen = true },
                 onEnterSelection = { selectionMode = true },
                 onExitSelection = ::exitSelection,
-                onToggleAll = { selected = if (allSelected) emptySet() else visibleIds.toSet() }
+                onToggleAll = { allIds?.let { selected = if (allSelected) emptySet() else it.toSet() } }
             )
 
             AnimatedVisibility(
@@ -409,12 +431,12 @@ fun TransactionHistoryScreen(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = bottomPad)
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = bottomPad + LocalBottomBarInset.current)
             ) {
                 item(key = "summary", contentType = "summary") {
                     SummaryCard(
-                        income = totals.income,
-                        expense = totals.expense,
+                        income = content?.income ?: 0L,
+                        expense = content?.expense ?: 0L,
                         modifier = Modifier.padding(bottom = 14.dp)
                     )
                 }
@@ -432,6 +454,7 @@ fun TransactionHistoryScreen(
                                 typeFilter != HistoryType.ALL -> typeFilter.label
                                 else -> period.label
                             },
+                            active = hasActiveControls,
                             summary = "${if (period == HistoryPeriod.DAY && dayMillis != null) formatDate(dayMillis!!) else period.label}",
                             sections = listOf(
                                 FilterSection(
@@ -466,10 +489,10 @@ fun TransactionHistoryScreen(
                     }
                 }
 
-                if (groups.isEmpty()) {
+                if (content != null && groups.isEmpty()) {
                     item(key = "empty", contentType = "empty") {
                         HistoryEmptyState(
-                            noData = entries.isEmpty() && f == null,
+                            noData = content?.noData == true,
                             canReset = canReset,
                             onReset = ::resetFilters
                         )
@@ -508,10 +531,13 @@ fun TransactionHistoryScreen(
                                 selectionMode = selectionMode,
                                 grouped = true,
                                 showDate = false,
+                                selectionShape = cardShape(index, g.items.lastIndex),
+                                selectedAbove = index > 0 && g.items[index - 1].t.id in selectedVisible,
                                 onToggleSelect = {
                                     selected = if (e.t.id in selected) selected - e.t.id else selected + e.t.id
                                 },
-                                onLongPress = if (selectionMode) null else ({ enterSelection(e.t.id) })
+                                onLongPress = if (selectionMode) null else ({ enterSelection(e.t.id) }),
+                                onClick = if (selectionMode) null else ({ selectedDetail = e.t })
                             )
                             if (index != g.items.lastIndex) {
                                 HorizontalDivider(
@@ -523,12 +549,19 @@ fun TransactionHistoryScreen(
                         }
                     }
                 }
+
+                content?.takeIf { it.hasMore && it.request == request }?.let { page ->
+                    item(key = "more_${page.loadedRows}", contentType = "more") {
+                        LaunchedEffect(page.loadedRows) { limit = page.loadedRows + HISTORY_PAGE_SIZE }
+                        Spacer(Modifier.height(48.dp))
+                    }
+                }
             }
         }
 
         AnimatedVisibility(
             visible = selectionMode,
-            modifier = Modifier.align(Alignment.BottomCenter),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomBarInset.current),
             enter = slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(180)),
             exit = slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(120))
         ) {
@@ -549,11 +582,11 @@ fun TransactionHistoryScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("$count dipilih", color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("$count dipilih", color = Ink, fontWeight = FontWeight.Bold, fontSize = SakuSp.BodyLarge)
                     Text(
                         if (count == 0) "Pilih transaksi yang ingin dihapus" else "Siap dihapus",
                         color = Muted,
-                        fontSize = 12.sp,
+                        fontSize = SakuSp.Caption,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -574,6 +607,47 @@ fun TransactionHistoryScreen(
                     Icon(Icons.Filled.Delete, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Hapus", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        selectedDetail?.let { detail ->
+            val linked = detail.transferGroupId != null ||
+                detail.debtId != null || detail.investmentAssetId != null || detail.feeAssetId != null ||
+                detail.id in lockedTxIds
+            ModalBottomSheet(
+                onDismissRequest = { selectedDetail = null },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp)) {
+                    Text(detail.note.ifBlank { categoriesById[detail.categoryId]?.name ?: detail.category }, color = Ink, fontSize = SakuSp.TitleLarge, fontWeight = FontWeight.Bold)
+                    Text(if (detail.type == "income") "Pemasukan" else if (detail.type == "expense") "Pengeluaran" else "Transfer", color = Muted, fontSize = SakuSp.Label)
+                    Spacer(Modifier.height(10.dp))
+                    Text(rupiah(detail.amount), color = Ink, fontSize = SakuSp.HeadlineLarge, fontWeight = FontWeight.Bold)
+                    Text("${formatDate(detail.dateMillis)} · ${formatTime(detail.dateMillis)}", color = Muted, fontSize = SakuSp.Label)
+                    Text("Rekening: ${accounts.firstOrNull { it.id == detail.accountId }?.name ?: "Tidak diketahui"}", color = Muted, fontSize = SakuSp.Label)
+                    if (linked) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            "Transaksi ini terhubung dengan fitur lain dan tidak dapat diedit atau dihapus dari riwayat. Buka layar asalnya untuk mengubah transaksi.",
+                            color = Muted,
+                            fontSize = SakuSp.Label
+                        )
+                    }
+                    Spacer(Modifier.height(18.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = { selectedDetail = null; onDeleteTransaction(detail) },
+                            modifier = Modifier.weight(1f),
+                            enabled = !linked,
+                            colors = ButtonDefaults.buttonColors(containerColor = Red)
+                        ) { Text("Hapus") }
+                        Button(
+                            onClick = { selectedDetail = null; onEditTransaction(detail) },
+                            modifier = Modifier.weight(1f),
+                            enabled = !linked
+                        ) { Text("Edit") }
+                    }
+                    Spacer(Modifier.height(18.dp))
                 }
             }
         }
@@ -605,7 +679,7 @@ private fun HistoryHeader(
             Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                 Text(
                     if (selecting) "$selectedCount dipilih" else title,
-                    fontSize = 19.sp,
+                    fontSize = SakuSp.Title,
                     fontWeight = FontWeight.Bold,
                     color = Ink,
                     maxLines = 1,
@@ -615,7 +689,7 @@ private fun HistoryHeader(
                 Text(
                     subtitle,
                     color = Muted,
-                    fontSize = 12.sp,
+                    fontSize = SakuSp.Caption,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -679,7 +753,7 @@ private fun SearchField(
     Row(
         modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .heightIn(min = 44.dp)
             .clip(RoundedCornerShape(50))
             .background(CardBg)
             .border(1.dp, Ink.copy(alpha = 0.09f), RoundedCornerShape(50))
@@ -690,13 +764,13 @@ private fun SearchField(
         Spacer(Modifier.width(8.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (query.isEmpty()) {
-                Text("Cari catatan, kategori, rekening", color = Muted, fontSize = 14.sp, maxLines = 1)
+                Text("Cari catatan, kategori, rekening", color = Muted, fontSize = SakuSp.Body, maxLines = 1)
             }
             BasicTextField(
                 value = query,
                 onValueChange = onQueryChange,
                 singleLine = true,
-                textStyle = TextStyle(color = Ink, fontSize = 14.sp),
+                textStyle = TextStyle(color = Ink, fontSize = SakuSp.Body),
                 cursorBrush = SolidColor(Ink),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
@@ -706,10 +780,10 @@ private fun SearchField(
         if (query.isNotEmpty()) {
             Box(
                 Modifier
-                    .size(24.dp)
+                    .touchTarget().size(24.dp)
                     .clip(CircleShape)
                     .background(Ink.copy(alpha = 0.08f))
-                    .clickable(onClickLabel = "Hapus kata kunci", role = Role.Button) { onQueryChange("") },
+                    .clickable(role = Role.Button) { onQueryChange("") },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(Icons.Filled.Close, contentDescription = "Hapus kata kunci", tint = Muted, modifier = Modifier.size(14.dp))
@@ -747,7 +821,7 @@ private fun SummaryCard(income: Long, expense: Long, modifier: Modifier = Modifi
                 Text(
                     text = "Arus kas bersih (Netto)",
                     color = Muted,
-                    fontSize = 12.sp,
+                    fontSize = SakuSp.Caption,
                     fontWeight = FontWeight.Medium
                 )
                 Spacer(Modifier.height(2.dp))
@@ -755,7 +829,7 @@ private fun SummaryCard(income: Long, expense: Long, modifier: Modifier = Modifi
                     Text(
                         text = signedRupiah(v),
                         color = netColor(v),
-                        fontSize = 21.sp,
+                        fontSize = SakuSp.TitleLarge,
                         fontWeight = FontWeight.ExtraBold,
                         style = TextStyle(fontFeatureSettings = "tnum"),
                         maxLines = 1,
@@ -779,7 +853,7 @@ private fun SummaryCard(income: Long, expense: Long, modifier: Modifier = Modifi
                     Text(
                         text = badgeLabel,
                         color = badgeText,
-                        fontSize = 11.sp,
+                        fontSize = SakuSp.Caption,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -830,7 +904,7 @@ private fun SummaryCard(income: Long, expense: Long, modifier: Modifier = Modifi
             FlowColumnItem(
                 label = "Masuk",
                 value = income,
-                tint = Green,
+                tint = GreenDeep,
                 soft = GreenSoft,
                 icon = Icons.Filled.SouthWest,
                 modifier = Modifier.weight(1f)
@@ -883,7 +957,7 @@ private fun FlowColumnItem(
             Text(
                 text = label,
                 color = Muted,
-                fontSize = 11.5.sp,
+                fontSize = SakuSp.Caption,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1
             )
@@ -891,7 +965,7 @@ private fun FlowColumnItem(
                 Text(
                     text = rupiah(v),
                     color = Ink,
-                    fontSize = 14.sp,
+                    fontSize = SakuSp.Body,
                     fontWeight = FontWeight.Bold,
                     style = TextStyle(fontFeatureSettings = "tnum"),
                     maxLines = 1,
@@ -927,15 +1001,25 @@ private fun DayHeader(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
-                        .size(18.dp)
+                        .size(20.dp)
                         .clip(CircleShape)
                         .background(if (checkState == 2) Ink else Color.Transparent)
                         .border(1.5.dp, if (checkState == 0) Color(0xFFCCCCCC) else Ink, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     when (checkState) {
-                        2 -> Text("✓", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        1 -> Box(Modifier.size(width = 8.dp, height = 2.dp).background(Ink))
+                        2 -> Icon(
+                            Icons.Filled.Check,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        1 -> Box(
+                            Modifier
+                                .size(width = 8.dp, height = 2.dp)
+                                .clip(RoundedCornerShape(1.dp))
+                                .background(Ink)
+                        )
                     }
                 }
                 Spacer(Modifier.width(8.dp))
@@ -944,7 +1028,7 @@ private fun DayHeader(
         Text(
             group.label,
             color = Ink,
-            fontSize = 13.sp,
+            fontSize = SakuSp.Label,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -955,7 +1039,7 @@ private fun DayHeader(
             Text(
                 signedRupiah(group.net),
                 color = netColor(group.net),
-                fontSize = 12.sp,
+                fontSize = SakuSp.Caption,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1
             )
@@ -984,7 +1068,7 @@ private fun HistoryEmptyState(noData: Boolean, canReset: Boolean, onReset: () ->
         Text(
             if (noData) "Belum ada transaksi" else "Tidak ada hasil untuk filter ini",
             color = Ink,
-            fontSize = 16.sp,
+            fontSize = SakuSp.BodyLarge,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center
         )
@@ -993,7 +1077,7 @@ private fun HistoryEmptyState(noData: Boolean, canReset: Boolean, onReset: () ->
             if (noData) "Transaksi yang kamu catat akan muncul di sini."
             else "Coba ubah periode, tipe, atau kata kunci pencarian.",
             color = Muted,
-            fontSize = 13.sp,
+            fontSize = SakuSp.Label,
             textAlign = TextAlign.Center
         )
         if (!noData && canReset) {
@@ -1016,7 +1100,7 @@ private fun ActiveFilterChip(label: String, onClear: () -> Unit) {
         Text(
             label,
             color = Color.White,
-            fontSize = 13.sp,
+            fontSize = SakuSp.Label,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1025,10 +1109,10 @@ private fun ActiveFilterChip(label: String, onClear: () -> Unit) {
         Spacer(Modifier.width(6.dp))
         Box(
             Modifier
-                .size(28.dp)
+                .touchTarget().size(28.dp)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.16f))
-                .clickable(onClickLabel = "Hapus filter", role = Role.Button, onClick = onClear),
+                .clickable(role = Role.Button, onClick = onClear),
             contentAlignment = Alignment.Center
         ) {
             Icon(Icons.Filled.Close, contentDescription = "Hapus filter", tint = Color.White, modifier = Modifier.size(16.dp))

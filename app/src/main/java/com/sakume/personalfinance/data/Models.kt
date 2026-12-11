@@ -14,13 +14,48 @@ data class AccountEntity(
     val balance: Long = 0,
 
     val openingBalance: Long = 0,
-    val sortOrder: Int = 0
-)
+    val sortOrder: Int = 0,
+    val creditLimit: Long? = null
+) {
+    val isCredit: Boolean get() = type.equals(ACCOUNT_TYPE_CREDIT, ignoreCase = true)
+
+    val owed: Long get() = if (isCredit) (-balance).coerceAtLeast(0L) else 0L
+
+    val availableCredit: Long?
+        get() {
+            val limit = creditLimit
+            return if (isCredit && limit != null) (limit - owed).coerceAtLeast(0L) else null
+        }
+
+    fun canHold(newBalance: Long): Boolean {
+        if (!isCredit) return newBalance >= 0L
+        val limit = creditLimit ?: return true
+        return newBalance >= -limit
+    }
+}
+
+const val ACCOUNT_TYPE_CREDIT = "Kredit"
+val ACCOUNT_TYPES = listOf("Cash", "E-Wallet", "Bank", ACCOUNT_TYPE_CREDIT)
+
+fun accountTypeLabel(type: String): String =
+    if (type.equals(ACCOUNT_TYPE_CREDIT, ignoreCase = true)) "Kredit/PayLater" else type
+
+fun List<AccountEntity>.netWorth(): Long = sumOf { it.balance }
+
+fun List<AccountEntity>.creditOwedTotal(): Long = sumOf { it.owed }
 
 @Serializable
 @Entity(
     tableName = "transactions",
-    indices = [Index("accountId"), Index("transferGroupId"), Index("investmentAssetId"), Index("feeAssetId")]
+    indices = [
+        Index("accountId"),
+        Index("transferGroupId"),
+        Index("investmentAssetId"),
+        Index("feeAssetId"),
+        Index("categoryId"),
+        Index(value = ["debtId", "dateMillis"]),
+        Index("dateMillis")
+    ]
 )
 data class TransactionEntity(
     @PrimaryKey val id: String,
@@ -35,11 +70,40 @@ data class TransactionEntity(
 
     val debtId: String? = null,
 
-    val feeAssetId: String? = null
+    val feeAssetId: String? = null,
+
+    val categoryId: String = ""
 )
 
 @Serializable
-@Entity(tableName = "bills")
+@Entity(tableName = "categories")
+data class CategoryEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val kind: String,
+    val icon: String = "category",
+    val color: Long = 0xFF6B7280,
+    val sortOrder: Int = 0,
+    val isSystem: Boolean = false
+) {
+    fun accepts(txType: String): Boolean = when (txType) {
+        "income" -> kind == CATEGORY_KIND_INCOME || kind == CATEGORY_KIND_BOTH
+        "expense" -> kind == CATEGORY_KIND_EXPENSE || kind == CATEGORY_KIND_BOTH
+        "transfer_in", "transfer_out" -> kind == CATEGORY_KIND_TRANSFER
+        else -> false
+    }
+}
+
+const val CATEGORY_KIND_EXPENSE = "expense"
+const val CATEGORY_KIND_INCOME = "income"
+const val CATEGORY_KIND_BOTH = "both"
+const val CATEGORY_KIND_TRANSFER = "transfer"
+
+@Serializable
+@Entity(
+    tableName = "bills",
+    indices = [Index("paymentTransactionId"), Index("paidAccountId"), Index("parentBillId")]
+)
 data class BillEntity(
     @PrimaryKey val id: String,
     val provider: String,
@@ -107,7 +171,10 @@ data class InvestmentContributionEntity(
 )
 
 @Serializable
-@Entity(tableName = "debts")
+@Entity(
+    tableName = "debts",
+    indices = [Index("paymentTransactionId"), Index("paidAccountId")]
+)
 data class DebtEntity(
     @PrimaryKey val id: String,
     val type: String,

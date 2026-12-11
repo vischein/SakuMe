@@ -59,6 +59,11 @@ import com.sakume.personalfinance.ui.theme.Panel
 import com.sakume.personalfinance.ui.theme.PanelSoft
 import com.sakume.personalfinance.ui.theme.Red
 import com.sakume.personalfinance.ui.theme.RedSoft
+import com.sakume.personalfinance.ui.theme.SakuSp
+import com.sakume.personalfinance.ui.components.touchTarget
+import com.sakume.personalfinance.ui.theme.RedOnDark
+import com.sakume.personalfinance.ui.theme.GreenDeep
+import com.sakume.personalfinance.ui.theme.Credit
 
 private val debtFilters = listOf("Semua", "Piutang", "Utang")
 
@@ -126,12 +131,12 @@ private fun DebtHero(piutang: Long, utang: Long) {
             .background(Brush.verticalGradient(listOf(Ink, Panel)))
             .padding(20.dp)
     ) {
-        Text("Posisi bersih", color = Color.White.copy(alpha = 0.65f), fontSize = 13.sp)
+        Text("Posisi bersih", color = Color.White.copy(alpha = 0.65f), fontSize = SakuSp.Label)
         Spacer(Modifier.height(4.dp))
         Text(
             if (net < 0) "-" + rupiah(-net) else rupiah(net),
             color = Color.White,
-            fontSize = 30.sp,
+            fontSize = SakuSp.DisplayMedium,
             fontWeight = FontWeight.Bold
         )
         Text(
@@ -141,12 +146,12 @@ private fun DebtHero(piutang: Long, utang: Long) {
                 else -> "Piutang dan utang seimbang"
             },
             color = Color.White.copy(alpha = 0.6f),
-            fontSize = 12.sp
+            fontSize = SakuSp.Caption
         )
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             HeroTile("Piutang", piutang, Green, Icons.Filled.CallReceived, Modifier.weight(1f))
-            HeroTile("Utang", utang, Red, Icons.Filled.CallMade, Modifier.weight(1f))
+            HeroTile("Utang", utang, RedOnDark, Icons.Filled.CallMade, Modifier.weight(1f))
         }
     }
 }
@@ -168,12 +173,12 @@ private fun HeroTile(label: String, value: Long, tint: Color, icon: ImageVector,
         }
         Spacer(Modifier.width(10.dp))
         Column {
-            Text(label, color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp)
+            Text(label, color = Color.White.copy(alpha = 0.65f), fontSize = SakuSp.Caption)
             Text(
                 rupiah(value),
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
+                fontSize = SakuSp.Body,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -190,7 +195,7 @@ private fun DebtCard(
     onDelete: () -> Unit
 ) {
     val isPiutang = d.type == "piutang"
-    val typeColor = if (isPiutang) Green else Red
+    val typeColor = if (isPiutang) GreenDeep else Red
     val typeBg = if (isPiutang) GreenSoft else RedSoft
     val context = LocalContext.current
     var menuOpen by remember(d.id) { mutableStateOf(false) }
@@ -213,7 +218,7 @@ private fun DebtCard(
                 d.person.trim().take(1).uppercase().ifBlank { "?" },
                 color = typeColor,
                 fontWeight = FontWeight.Bold,
-                fontSize = 17.sp
+                fontSize = SakuSp.BodyLarge
             )
         }
         Spacer(Modifier.width(12.dp))
@@ -234,26 +239,26 @@ private fun DebtCard(
                 d.person,
                 fontWeight = FontWeight.SemiBold,
                 color = Ink,
-                fontSize = 15.sp,
+                fontSize = SakuSp.BodyLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             if (d.description.isNotBlank()) {
-                Text(d.description, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(d.description, color = Muted, fontSize = SakuSp.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(2.dp))
             Text(
                 rupiah(if (d.isPaid) d.amount else d.remaining),
                 fontWeight = FontWeight.Bold,
                 color = if (d.isPaid) Muted else Ink,
-                fontSize = 17.sp
+                fontSize = SakuSp.BodyLarge
             )
             if (!d.isPaid && d.paidAmount > 0L) {
                 Spacer(Modifier.height(2.dp))
                 Text(
                     "Sisa dari ${rupiah(d.amount)} · ${if (isPiutang) "diterima" else "dibayar"} ${rupiah(d.paidAmount)}",
                     color = Muted,
-                    fontSize = 11.sp
+                    fontSize = SakuSp.Caption
                 )
                 Spacer(Modifier.height(6.dp))
                 Box(
@@ -278,10 +283,10 @@ private fun DebtCard(
                     "Jatuh tempo ${formatDate(dueMillis)} · ${dueInLabel(dueMillis)}",
                     color = when {
                         daysLeft != null && daysLeft < 0 -> Red
-                        daysLeft != null && daysLeft <= 3 -> Gold
+                        daysLeft != null && daysLeft <= 3 -> Credit
                         else -> Muted
                     },
-                    fontSize = 11.sp,
+                    fontSize = SakuSp.Caption,
                     fontWeight = FontWeight.Medium
                 )
             }
@@ -290,10 +295,10 @@ private fun DebtCard(
         Column(horizontalAlignment = Alignment.End) {
             Box {
                 Box(
-                    Modifier.size(30.dp).clip(CircleShape).clickable { menuOpen = true },
+                    Modifier.touchTarget().size(30.dp).clip(CircleShape).clickable { menuOpen = true },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.MoreVert, "Menu", tint = Muted, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.MoreVert, "Opsi untuk ${d.person}", tint = Muted, modifier = Modifier.size(18.dp))
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(text = { Text("Ubah") }, onClick = { menuOpen = false; onEdit() })
@@ -314,7 +319,7 @@ private fun DebtCard(
                 Text(
                     if (isPiutang) "Terima" else "Bayar",
                     color = Color.White,
-                    fontSize = 12.sp,
+                    fontSize = SakuSp.Caption,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
@@ -327,7 +332,7 @@ private fun DebtCard(
                     Text(
                         "Batalkan cicilan",
                         color = Muted,
-                        fontSize = 11.sp,
+                        fontSize = SakuSp.Caption,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
@@ -339,7 +344,7 @@ private fun DebtCard(
                 Text(
                     "Batalkan",
                     color = Muted,
-                    fontSize = 12.sp,
+                    fontSize = SakuSp.Caption,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
@@ -357,7 +362,7 @@ private fun Tag(text: String, fg: Color, bg: Color) {
     Text(
         text,
         color = fg,
-        fontSize = 11.sp,
+        fontSize = SakuSp.Caption,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))

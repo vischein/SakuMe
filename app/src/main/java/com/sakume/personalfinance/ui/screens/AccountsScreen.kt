@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.MoreVert
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.sakume.personalfinance.data.AccountEntity
 import com.sakume.personalfinance.data.TransactionEntity
+import com.sakume.personalfinance.data.accountTypeLabel
 import com.sakume.personalfinance.ui.components.EmptyHint
 import com.sakume.personalfinance.ui.rupiah
 import com.sakume.personalfinance.ui.theme.Accent
@@ -73,15 +75,20 @@ import com.sakume.personalfinance.ui.theme.Ink
 import com.sakume.personalfinance.ui.theme.Muted
 import com.sakume.personalfinance.ui.theme.PanelSoft
 import com.sakume.personalfinance.ui.theme.Red
+import com.sakume.personalfinance.ui.theme.Credit
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import androidx.compose.material.icons.filled.Edit
 import com.sakume.personalfinance.ui.theme.CardBg
+import com.sakume.personalfinance.ui.components.LocalBottomBarInset
+import com.sakume.personalfinance.ui.theme.SakuSp
+import com.sakume.personalfinance.ui.components.touchTarget
+import androidx.compose.foundation.layout.heightIn
 
 @Composable
 fun ManageAccountsScreen(
     accounts: List<AccountEntity>,
-    tx: List<TransactionEntity>,
+    txCountByAccount: Map<String, Int>,
     onAdd: () -> Unit,
     onTransfer: () -> Unit = {},
     onAddTx: () -> Unit,
@@ -129,7 +136,7 @@ fun ManageAccountsScreen(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 Column {
-                    Text("Rekening", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("Rekening", fontSize = SakuSp.HeadlineLarge, fontWeight = FontWeight.Bold, color = Ink)
                     Text(
                         when (mode) {
                             "reorder" -> "Geser kartu untuk mengubah urutan"
@@ -138,7 +145,7 @@ fun ManageAccountsScreen(
                             else -> "Kelola rekening & transfer"
                         },
                         color = Muted,
-                        fontSize = 12.sp,
+                        fontSize = SakuSp.Caption,
                     )
                 }
             }
@@ -154,19 +161,19 @@ fun ManageAccountsScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = CardBg),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     ) {
-                        Text("Selesai", color = Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("Selesai", color = Ink, fontWeight = FontWeight.Bold, fontSize = SakuSp.Label)
                     }
                 }
                 Box {
                     Box(
                         Modifier
-                            .size(42.dp)
+                            .touchTarget().size(42.dp)
                             .clip(CircleShape)
                             .background(Ink)
                             .clickable(onClick = { menuOpen = true }),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "Menu", tint = Color.White)
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Menu kelola rekening", tint = Color.White)
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
@@ -238,10 +245,10 @@ fun ManageAccountsScreen(
             LazyColumn(
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 24.dp, top = 2.dp),
+                contentPadding = PaddingValues(bottom = 24.dp + LocalBottomBarInset.current, top = 2.dp),
             ) {
                 itemsIndexed(localList, key = { _, a -> a.id }) { index, a ->
-                    val count = tx.count { it.accountId == a.id }
+                    val count = txCountByAccount[a.id] ?: 0
                     val isDragging = draggingId == a.id
                     AccountCard(
                         account = a,
@@ -299,7 +306,7 @@ private fun CompactAction(
 ) {
     Box(
         modifier
-            .height(40.dp)
+            .touchTarget().heightIn(min = 40.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(bg)
             .clickable(onClick = onClick)
@@ -315,7 +322,7 @@ private fun CompactAction(
             Text(
                 label,
                 color = fg,
-                fontSize = 12.sp,
+                fontSize = SakuSp.Caption,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -340,6 +347,7 @@ private fun AccountCard(
 ) {
     val icon =
         when {
+            account.isCredit -> Icons.Filled.CreditCard
             account.type.equals("Cash", true) -> Icons.Filled.Payments
             account.type.equals("E-Wallet", true) -> Icons.Filled.PhoneAndroid
             else -> Icons.Filled.AccountBalance
@@ -391,39 +399,51 @@ private fun AccountCard(
                     account.name,
                     color = Ink,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp,
+                    fontSize = SakuSp.BodyLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
                     rupiah(account.balance),
-                    color = Ink,
+                    color = if (account.isCredit) Credit else Ink,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
+                    fontSize = SakuSp.BodyLarge,
                 )
+                if (account.isCredit) {
+                    Text(
+                        buildString {
+                            append("Terutang ${rupiah(account.owed)}")
+                            account.availableCredit?.let { append(" · sisa limit ${rupiah(it)}") }
+                        },
+                        color = Muted,
+                        fontSize = SakuSp.Caption,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             if (mode == "rename") {
-                IconButton(onClick = onRename, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Filled.Edit, null, tint = Ink, modifier = Modifier.size(20.dp))
+                IconButton(onClick = onRename) {
+                    Icon(Icons.Filled.Edit, "Ubah nama rekening ${account.name}", tint = Ink, modifier = Modifier.size(20.dp))
                 }
             } else if (mode == "delete") {
-                IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Filled.Delete, null, tint = Red, modifier = Modifier.size(20.dp))
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Filled.Delete, "Hapus rekening ${account.name}", tint = Red, modifier = Modifier.size(20.dp))
                 }
             } else if (mode == "normal") {
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        account.type.uppercase(),
+                        accountTypeLabel(account.type).uppercase(),
                         color = Muted,
-                        fontSize = 10.sp,
+                        fontSize = SakuSp.Caption,
                         fontWeight = FontWeight.Medium,
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
                         "$txCount trx",
                         color = Muted,
-                        fontSize = 11.sp,
+                        fontSize = SakuSp.Caption,
                     )
                 }
             }
