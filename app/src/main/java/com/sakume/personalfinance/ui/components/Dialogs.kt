@@ -1,13 +1,8 @@
 package com.sakume.personalfinance.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -98,6 +92,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 
 private val FieldBg = Color(0xFFFFFFFF)
 
@@ -394,6 +390,9 @@ internal fun SubmitErrorText(message: String?) {
 private fun moneyError(digits: String, touched: Boolean): String? =
     if (touched && (digits.toLongOrNull() ?: 0L) <= 0L) "Nominal harus lebih dari nol" else null
 
+private const val CATEGORY_COLLAPSED_LIMIT = 5
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CategoryGrid(
     choices: List<CategoryEntity>,
@@ -401,71 +400,55 @@ fun CategoryGrid(
     onSelect: (String) -> Unit
 ) {
     if (choices.isEmpty()) return
-    val density = LocalDensity.current
-    val scroll = rememberScrollState()
-    var selectedLeft by remember { mutableIntStateOf(-1) }
-    var selectedWidth by remember { mutableIntStateOf(0) }
-    val topRow = choices.filterIndexed { i, _ -> i % 2 == 0 }
-    val bottomRow = choices.filterIndexed { i, _ -> i % 2 == 1 }
-
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val viewportPx = with(density) { maxWidth.roundToPx() }
-        LaunchedEffect(selectedId, selectedLeft, selectedWidth, viewportPx) {
-            if (selectedLeft < 0) return@LaunchedEffect
-            val target = (selectedLeft + selectedWidth / 2 - viewportPx / 2).coerceAtLeast(0)
-            scroll.animateScrollTo(target)
-        }
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(CancelBg)
-                .horizontalScroll(scroll)
-                .padding(4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val collapsible = choices.size > CATEGORY_COLLAPSED_LIMIT + 1
+    val showAll = expanded || !collapsible
+    val visible = if (showAll) {
+        choices
+    } else {
+        val head = choices.take(CATEGORY_COLLAPSED_LIMIT)
+        val selected = choices.firstOrNull { it.id == selectedId }
+        if (selected == null || selected in head) head else head.dropLast(1) + selected
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Kategori", color = Muted, fontSize = SakuSp.Caption)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            listOf(topRow, bottomRow).forEach { rowChoices ->
-                if (rowChoices.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        rowChoices.forEach { c ->
-                            CategoryChip(
-                                category = c,
-                                selected = c.id == selectedId,
-                                onClick = { onSelect(c.id) },
-                                onSelectedPlaced = { left, width ->
-                                    selectedLeft = left
-                                    selectedWidth = width
-                                }
-                            )
-                        }
+            visible.forEach { c ->
+                CategoryChip(
+                    category = c,
+                    selected = c.id == selectedId,
+                    onClick = {
+                        onSelect(c.id)
+                        expanded = false
                     }
-                }
+                )
+            }
+            if (collapsible) {
+                CategoryToggleChip(
+                    label = if (expanded) "Ringkas" else "+${choices.size - visible.size}",
+                    onClick = { expanded = !expanded }
+                )
             }
         }
     }
 }
 
 @Composable
-private fun CategoryChip(
-    category: CategoryEntity,
-    selected: Boolean,
-    onClick: () -> Unit,
-    onSelectedPlaced: (Int, Int) -> Unit
-) {
-    val fg = if (selected) Ink else Muted
+private fun CategoryChip(category: CategoryEntity, selected: Boolean, onClick: () -> Unit) {
+    val fg = if (selected) Color.White else Ink
     Row(
         Modifier
-            .touchTarget().heightIn(min = 40.dp)
+            .heightIn(min = 36.dp)
             .clip(RoundedCornerShape(50))
-            .background(if (selected) Color.White else Color.Transparent)
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-            .onGloballyPositioned {
-                if (selected) onSelectedPlaced(it.positionInParent().x.toInt(), it.size.width)
-            }
-            .padding(horizontal = 14.dp),
+            .background(if (selected) Ink else Color.White)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(categoryIconVector(category.icon), contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
+        Icon(categoryIconVector(category.icon), contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
         Spacer(Modifier.width(6.dp))
         Text(
             text = category.name,
@@ -475,6 +458,21 @@ private fun CategoryChip(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+@Composable
+private fun CategoryToggleChip(label: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .heightIn(min = 36.dp)
+            .clip(RoundedCornerShape(50))
+            .background(CancelBg)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, color = Muted, fontSize = SakuSp.Label, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
