@@ -89,6 +89,15 @@ import com.sakume.personalfinance.ui.theme.Red
 import com.sakume.personalfinance.ui.theme.CancelBg
 import com.sakume.personalfinance.data.MoneyFormat
 import com.sakume.personalfinance.ui.theme.SakuSp
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.Velocity
 
 private val FieldBg = Color(0xFFFFFFFF)
 
@@ -100,25 +109,56 @@ fun formatRibuan(digits: String): String {
 
 fun digitsOnly(s: String): String = s.filter { it.isDigit() }
 
+private object BlockSheetDragConnection : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset = available
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = available
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AppBottomSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+internal fun AppBottomSheet(
+    onDismiss: () -> Unit,
+    footer: (@Composable ColumnScope.() -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isForm = footer != null
+    val dragHandle: (@Composable () -> Unit)? = if (isForm) null else ({ BottomSheetDefaults.DragHandle() })
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = state,
+        dragHandle = dragHandle,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         containerColor = Paper
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .wrapContentHeight()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp)
+                .imePadding()
         ) {
-            content()
+            if (isForm) Spacer(Modifier.height(20.dp))
+            Column(
+                Modifier
+                    .weight(1f, fill = false)
+                    .then(if (isForm) Modifier.nestedScroll(BlockSheetDragConnection) else Modifier)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = if (isForm) 8.dp else 24.dp)
+            ) {
+                content()
+            }
+            if (footer != null) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 8.dp, bottom = 16.dp)
+                ) {
+                    footer()
+                }
+            }
         }
     }
 }

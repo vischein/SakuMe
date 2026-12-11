@@ -192,7 +192,24 @@ fun FormSheet(
         submit.error = null
     }
     val guardedDismiss: () -> Unit = { if (!submit.submitting) onDismiss() }
-    AppBottomSheet(guardedDismiss) {
+    AppBottomSheet(
+        onDismiss = guardedDismiss,
+        footer = {
+            SubmitErrorText(submit.error)
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SheetButton("Batal", onDismiss, Modifier.weight(1f), primary = false, enabled = !submit.submitting)
+                SheetButton(
+                    "Simpan",
+                    { submit.run({ onSubmit() }, onDismiss) },
+                    Modifier.weight(1f),
+                    primary = true,
+                    enabled = canSubmit,
+                    loading = submit.submitting
+                )
+            }
+        }
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -212,19 +229,6 @@ fun FormSheet(
         belowHeader?.invoke()
         Spacer(Modifier.height(14.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
-        SubmitErrorText(submit.error)
-        Spacer(Modifier.height(18.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SheetButton("Batal", onDismiss, Modifier.weight(1f), primary = false, enabled = !submit.submitting)
-            SheetButton(
-                "Simpan",
-                { submit.run({ onSubmit() }, onDismiss) },
-                Modifier.weight(1f),
-                primary = true,
-                enabled = canSubmit,
-                loading = submit.submitting
-            )
-        }
     }
 }
 
