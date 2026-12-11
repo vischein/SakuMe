@@ -1,7 +1,5 @@
 package com.sakume.personalfinance.ui.components
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -34,10 +32,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.DatePicker as MaterialDatePicker
-import androidx.compose.material3.DatePickerDialog as MaterialDatePickerDialog
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -46,18 +40,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.MutableLongState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.snapshots.SnapshotStateList
-import androidx.compose.runtime.toMutableStateList
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
@@ -68,7 +56,6 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -83,33 +70,23 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import com.sakume.personalfinance.data.AccountEntity
 import com.sakume.personalfinance.data.CategoryEntity
-import com.sakume.personalfinance.data.CategoryIds
-import com.sakume.personalfinance.ui.categoryColor
 import com.sakume.personalfinance.ui.categoryIconVector
 import com.sakume.personalfinance.data.SecureCrypto
-import com.sakume.personalfinance.ui.AppPrefs
 import com.sakume.personalfinance.ui.rupiah
-import com.sakume.personalfinance.ui.theme.Accent
 import com.sakume.personalfinance.ui.theme.CardBg
 import com.sakume.personalfinance.ui.theme.Ink
 import com.sakume.personalfinance.ui.theme.Muted
 import com.sakume.personalfinance.ui.theme.Paper
 import com.sakume.personalfinance.ui.theme.Red
 import com.sakume.personalfinance.ui.theme.CancelBg
-import java.text.NumberFormat
-import java.util.Calendar
-import java.util.Locale
 import com.sakume.personalfinance.data.MoneyFormat
 import com.sakume.personalfinance.ui.theme.SakuSp
 
@@ -461,495 +438,12 @@ private fun CategoryChip(
     }
 }
 
-private val StringListSaver = listSaver<SnapshotStateList<String>, String>(
-    save = { it.toList() },
-    restore = { it.toMutableStateList() }
-)
-
 @Composable
 private fun rememberSavedInt(vararg inputs: Any?, init: () -> Int): MutableIntState =
     rememberSaveable(
         *inputs,
         saver = Saver<MutableIntState, Int>(save = { it.intValue }, restore = { mutableIntStateOf(it) })
     ) { mutableIntStateOf(init()) }
-
-@Composable
-private fun rememberSavedLong(vararg inputs: Any?, init: () -> Long): MutableLongState =
-    rememberSaveable(
-        *inputs,
-        saver = Saver<MutableLongState, Long>(save = { it.longValue }, restore = { mutableLongStateOf(it) })
-    ) { mutableLongStateOf(init()) }
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun FormDialog(
-    title: String,
-    fields: List<String>,
-    options: List<String>,
-    optionLabel: String = "Pilihan",
-    optionDisplay: (String) -> String = { it },
-    optionsAsChips: Boolean = false,
-    optionBeforeField: Int = -1,
-    extraOptions: List<String> = emptyList(),
-    extraOptionLabel: String = "Pilihan tambahan",
-    tertiaryOptions: List<String> = emptyList(),
-    tertiaryOptionLabel: String = "Pilihan lain",
-    tertiaryDisplay: (String) -> String = { it },
-    optionSecondary: (String) -> String? = { null },
-    extraOptionSecondary: (String) -> String? = { null },
-    tertiaryOptionSecondary: (String) -> String? = { null },
-    initialOptionIndex: Int = 0,
-    initialExtraIndex: Int = 0,
-    initialTertiaryIndex: Int = 0,
-    moneyFields: Set<Int> = emptySet(),
-    manualMoneyFields: Set<Int> = emptySet(),
-    fieldSuggestions: Map<Int, List<String>> = emptyMap(),
-    requiredFields: Set<Int> = emptySet(),
-    includeDueDate: Boolean = false,
-    dueDateLabel: String = "Tanggal jatuh tempo",
-    dueDateOptional: Boolean = false,
-    initialDueDateMillis: Long? = null,
-    includeTransactionDate: Boolean = false,
-    initialTransactionDateMillis: Long? = null,
-    initialValues: List<String> = emptyList(),
-    categoryOptionsFor: ((String) -> List<CategoryEntity>)? = null,
-    initialCategoryId: String? = null,
-    categoryAfterField: Int = 0,
-    fieldError: (index: Int, value: String) -> String? = { _, _ -> null },
-    onDismiss: () -> Unit,
-    onSave: suspend (List<String>) -> String?
-) {
-    val submit = rememberFormSubmit()
-    var pickedCategoryId by rememberSaveable(title) { mutableStateOf(initialCategoryId) }
-    val values = rememberSaveable(title, saver = StringListSaver) {
-        mutableStateListOf<String>().apply {
-            fields.indices.forEach { i -> add(initialValues.getOrElse(i) { "" }) }
-        }
-    }
-    var touchedMask by rememberSavedInt(title) { 0 }
-    var selectedOpt by rememberSavedInt(title) { initialOptionIndex.coerceIn(0, maxOf(options.lastIndex, 0)) }
-    var selectedExtra by rememberSavedInt(title) { initialExtraIndex.coerceIn(0, maxOf(extraOptions.lastIndex, 0)) }
-    var selectedTertiary by rememberSavedInt(title) {
-        if (tertiaryOptions.isEmpty()) 0 else initialTertiaryIndex.coerceIn(0, tertiaryOptions.lastIndex)
-    }
-    var expandedSuggestion by remember { mutableStateOf(-1) }
-    var dueDateMillis by rememberSaveable(title) {
-        val cal = Calendar.getInstance().apply {
-            add(Calendar.MONTH, 1)
-            set(Calendar.DAY_OF_MONTH, 1)
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        mutableStateOf<Long?>(initialDueDateMillis ?: if (dueDateOptional) null else cal.timeInMillis)
-    }
-    val context = LocalContext.current
-    val initialTxDate = initialTransactionDateMillis ?: System.currentTimeMillis()
-    var transactionDateMillis by rememberSavedLong(title) { initialTxDate }
-    val hasCustomInitialTransactionDate = remember(title) {
-        initialTransactionDateMillis?.let { initial ->
-            val initialCalendar = Calendar.getInstance().apply { timeInMillis = initial }
-            val todayCalendar = Calendar.getInstance()
-            initialCalendar.get(Calendar.YEAR) != todayCalendar.get(Calendar.YEAR) ||
-                initialCalendar.get(Calendar.DAY_OF_YEAR) != todayCalendar.get(Calendar.DAY_OF_YEAR) ||
-                initialCalendar.get(Calendar.HOUR_OF_DAY) != 0 ||
-                initialCalendar.get(Calendar.MINUTE) != 0
-        } ?: false
-    }
-    var showTransactionDateOptions by rememberSaveable(title) {
-        mutableStateOf(hasCustomInitialTransactionDate)
-    }
-    var showTransactionDatePicker by remember { mutableStateOf(false) }
-    var includeTransactionTime by rememberSaveable(title) {
-        mutableStateOf(initialTransactionDateMillis?.let {
-            val c = Calendar.getInstance().apply { timeInMillis = it }
-            c.get(Calendar.HOUR_OF_DAY) != 0 || c.get(Calendar.MINUTE) != 0
-        } ?: false)
-    }
-    var transactionHour by rememberSavedInt(title) {
-        Calendar.getInstance().apply { timeInMillis = initialTxDate }.get(Calendar.HOUR_OF_DAY)
-    }
-    var transactionMinute by rememberSavedInt(title) {
-        Calendar.getInstance().apply { timeInMillis = initialTxDate }.get(Calendar.MINUTE)
-    }
-    val pickerInitialDateMillis = remember(title) {
-        val local = Calendar.getInstance().apply { timeInMillis = transactionDateMillis }
-        Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
-            set(local.get(Calendar.YEAR), local.get(Calendar.MONTH), local.get(Calendar.DAY_OF_MONTH), 0, 0, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-    }
-    val transactionDateState = rememberDatePickerState(initialSelectedDateMillis = pickerInitialDateMillis)
-
-    val hasCustomTransactionDate = remember(
-        transactionDateMillis,
-        includeTransactionTime,
-        transactionHour,
-        transactionMinute
-    ) {
-        val selectedCal = Calendar.getInstance().apply { timeInMillis = transactionDateMillis }
-        val todayCal = Calendar.getInstance()
-        val isDifferentDay = selectedCal.get(Calendar.YEAR) != todayCal.get(Calendar.YEAR) ||
-            selectedCal.get(Calendar.DAY_OF_YEAR) != todayCal.get(Calendar.DAY_OF_YEAR)
-        isDifferentDay || includeTransactionTime
-    }
-
-    fun formatDue(ms: Long): String {
-        val c = Calendar.getInstance().apply { timeInMillis = ms }
-        val months = arrayOf("Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des")
-        return "%02d %s %d".format(c.get(Calendar.DAY_OF_MONTH), months[c.get(Calendar.MONTH)], c.get(Calendar.YEAR))
-    }
-
-    fun formatCompactTxDate(ms: Long): String {
-        val c = Calendar.getInstance().apply { timeInMillis = ms }
-        val months = arrayOf("Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des")
-        val datePart = "%02d %s".format(c.get(Calendar.DAY_OF_MONTH), months[c.get(Calendar.MONTH)])
-        return if (includeTransactionTime) {
-            "$datePart · %02d:%02d".format(transactionHour, transactionMinute)
-        } else {
-            datePart
-        }
-    }
-
-    fun isMoneyField(i: Int): Boolean {
-        val f = fields[i]
-        return i in moneyFields || f.contains("Nominal", true) || f.contains("Saldo", true) || f.contains("Target", true)
-    }
-
-    fun fieldProblem(i: Int): String? {
-        val v = values[i]
-        fieldError(i, v)?.let { return it }
-        if (i in requiredFields) {
-            if (isMoneyField(i)) {
-                if ((digitsOnly(v).toLongOrNull() ?: 0L) <= 0L) return "Nominal harus lebih dari nol"
-            } else if (v.isBlank()) {
-                return "Wajib diisi"
-            }
-        }
-        return null
-    }
-
-    fun shownProblem(i: Int): String? = if (touchedMask and (1 shl i) != 0) fieldProblem(i) else null
-
-    val categoryChoices = categoryOptionsFor
-        ?.invoke(options.getOrElse(selectedOpt) { options.firstOrNull().orEmpty() })
-        .orEmpty()
-        .sortedBy { it.sortOrder }
-    val effectiveCategoryId: String? =
-        pickedCategoryId?.takeIf { id -> categoryChoices.any { it.id == id } }
-
-    val canSubmit = fields.indices.none { fieldProblem(it) != null } &&
-        (categoryOptionsFor == null || effectiveCategoryId != null)
-
-    val editKey = listOf(
-        values.toList(), selectedOpt, selectedExtra, selectedTertiary,
-        effectiveCategoryId, dueDateMillis, transactionDateMillis
-    )
-    LaunchedEffect(editKey) {
-        submit.error = null
-    }
-
-    val guardedDismiss: () -> Unit = { if (!submit.submitting) onDismiss() }
-
-    val optionsBlock: @Composable () -> Unit = {
-        if (options.isNotEmpty()) {
-            if (optionLabel.isNotBlank()) {
-                Text(optionLabel, color = Muted, fontSize = SakuSp.Caption)
-            }
-            val isTenor = optionLabel.contains("Tenor", ignoreCase = true)
-            val useChips = optionsAsChips || isTenor || (
-                options.size <= 3 &&
-                    !optionLabel.contains("rekening", ignoreCase = true) &&
-                    !optionLabel.contains("Dari", ignoreCase = true) &&
-                    !optionLabel.contains("Ke ", ignoreCase = true)
-                )
-            if (useChips) {
-                SegmentedChips(
-                    options = options.map(optionDisplay),
-                    selectedIndex = selectedOpt,
-                    onSelect = { selectedOpt = it }
-                )
-            } else {
-                OptionCardList(options, selectedOpt, optionDisplay, optionSecondary) { selectedOpt = it }
-            }
-        }
-    }
-
-    AppBottomSheet(guardedDismiss) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                title,
-                fontWeight = FontWeight.Bold,
-                fontSize = SakuSp.TitleLarge,
-                color = Ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            if (includeTransactionDate) {
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = when {
-                        showTransactionDateOptions -> "Selesai"
-                        hasCustomTransactionDate -> formatCompactTxDate(transactionDateMillis)
-                        else -> "Atur tanggal"
-                    },
-                    color = Muted,
-                    fontSize = SakuSp.Caption,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { showTransactionDateOptions = !showTransactionDateOptions }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                )
-            }
-        }
-        if (includeTransactionDate && showTransactionDateOptions) {
-            Spacer(Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)
-            ) {
-                Text(
-                    text = formatDue(transactionDateMillis),
-                    color = Muted,
-                    fontSize = SakuSp.Caption,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(FieldBg)
-                        .clickable { showTransactionDatePicker = true }
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                )
-                Text(
-                    text = if (includeTransactionTime) {
-                        "%02d:%02d".format(transactionHour, transactionMinute)
-                    } else {
-                        "+ Jam"
-                    },
-                    color = Muted,
-                    fontSize = SakuSp.Caption,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(FieldBg)
-                        .clickable {
-                            if (!includeTransactionTime) {
-                                val now = Calendar.getInstance()
-                                transactionHour = now.get(Calendar.HOUR_OF_DAY)
-                                transactionMinute = now.get(Calendar.MINUTE)
-                                includeTransactionTime = true
-                            }
-                            TimePickerDialog(
-                                context,
-                                { _, hour, minute ->
-                                    transactionHour = hour
-                                    transactionMinute = minute
-                                },
-                                transactionHour,
-                                transactionMinute,
-                                true
-                            ).show()
-                        }
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                )
-                if (includeTransactionTime) {
-                    Text(
-                        text = "×",
-                        color = Muted,
-                        fontSize = SakuSp.Label,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable {
-                                includeTransactionTime = false
-                                transactionHour = 0
-                                transactionMinute = 0
-                            }
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            fields.forEachIndexed { i, field ->
-                if (optionBeforeField == i) optionsBlock()
-                val suggestions = fieldSuggestions[i].orEmpty()
-                if (suggestions.isNotEmpty() && !isMoneyField(i)) {
-                    Box {
-                        SheetField(
-                            value = values[i],
-                            onValueChange = { values[i] = it; touchedMask = touchedMask or (1 shl i) },
-                            label = field,
-                            isMoney = false,
-                            errorText = shownProblem(i)
-                        )
-                    }
-                    val shown = suggestions.take(12)
-                    SegmentedChips(
-                        options = shown,
-                        selectedIndex = shown.indexOfFirst { it.equals(values[i], ignoreCase = true) },
-                        onSelect = { values[i] = shown[it] }
-                    )
-                } else {
-                    val money = isMoneyField(i)
-                    val autoZeros = money &&
-                        field.contains("Nominal", ignoreCase = true) &&
-                        !field.contains("Total", ignoreCase = true)
-                    SheetField(
-                        value = values[i],
-                        onValueChange = { values[i] = it; touchedMask = touchedMask or (1 shl i) },
-                        label = field,
-                        isMoney = money,
-                        autoThousand = autoZeros,
-                        errorText = shownProblem(i)
-                    )
-                }
-                if (categoryOptionsFor != null && i == categoryAfterField) {
-                    CategoryGrid(categoryChoices, effectiveCategoryId) { pickedCategoryId = it }
-                }
-                if (includeDueDate && i == minOf(1, fields.lastIndex)) {
-                    Text(dueDateLabel, color = Muted, fontSize = SakuSp.Caption)
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(FieldBg)
-                            .clickable {
-                                val c = Calendar.getInstance().apply { timeInMillis = dueDateMillis ?: System.currentTimeMillis() }
-                                DatePickerDialog(
-                                    context,
-                                    { _, y, m, d ->
-                                        dueDateMillis = Calendar.getInstance().apply {
-                                            set(y, m, d, 0, 0, 0)
-                                            set(Calendar.MILLISECOND, 0)
-                                        }.timeInMillis
-                                    },
-                                    c.get(Calendar.YEAR),
-                                    c.get(Calendar.MONTH),
-                                    c.get(Calendar.DAY_OF_MONTH)
-                                ).show()
-                            }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val due = dueDateMillis
-                        Column {
-                            Text(
-                                if (due != null) formatDue(due) else "Tidak diatur",
-                                color = if (due != null) Ink else Muted,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = SakuSp.BodyLarge
-                            )
-                            Text(
-                                if (dueDateOptional) "Ketuk untuk pilih tanggal (opsional)" else "Ketuk untuk pilih tanggal",
-                                color = Muted,
-                                fontSize = SakuSp.Caption
-                            )
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (dueDateOptional && due != null) {
-                                Text(
-                                    "Hapus",
-                                    color = Muted,
-                                    fontSize = SakuSp.Caption,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable { dueDateMillis = null }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                                Spacer(Modifier.width(4.dp))
-                            }
-                            Text("📅", fontSize = SakuSp.Title)
-                        }
-                    }
-                }
-            }
-            if (optionBeforeField !in fields.indices) optionsBlock()
-            if (categoryOptionsFor != null && categoryAfterField !in fields.indices) {
-                CategoryGrid(categoryChoices, effectiveCategoryId) { pickedCategoryId = it }
-            }
-            if (extraOptions.isNotEmpty()) {
-                Text(extraOptionLabel, color = Muted, fontSize = SakuSp.Caption)
-                OptionCardList(extraOptions, selectedExtra, secondary = extraOptionSecondary) { selectedExtra = it }
-            }
-            if (tertiaryOptions.isNotEmpty()) {
-                Text(tertiaryOptionLabel, color = Muted, fontSize = SakuSp.Caption)
-                OptionCardList(tertiaryOptions, selectedTertiary, tertiaryDisplay, tertiaryOptionSecondary) { selectedTertiary = it }
-            }
-        }
-        SubmitErrorText(submit.error)
-        Spacer(Modifier.height(18.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SheetButton("Batal", onDismiss, Modifier.weight(1f), primary = false, enabled = !submit.submitting)
-            SheetButton("Simpan", {
-                val result = values.toMutableList()
-                if (includeDueDate) result.add(dueDateMillis?.toString().orEmpty())
-                if (includeTransactionDate) {
-                    val timeSource = Calendar.getInstance().apply {
-                        timeInMillis = initialTransactionDateMillis ?: System.currentTimeMillis()
-                    }
-                    val date = Calendar.getInstance().apply {
-                        timeInMillis = transactionDateMillis
-                        if (includeTransactionTime) {
-                            set(Calendar.HOUR_OF_DAY, transactionHour)
-                            set(Calendar.MINUTE, transactionMinute)
-                            set(Calendar.SECOND, 0)
-                            set(Calendar.MILLISECOND, 0)
-                        } else {
-                            set(Calendar.HOUR_OF_DAY, timeSource.get(Calendar.HOUR_OF_DAY))
-                            set(Calendar.MINUTE, timeSource.get(Calendar.MINUTE))
-                            set(Calendar.SECOND, timeSource.get(Calendar.SECOND))
-                            set(Calendar.MILLISECOND, timeSource.get(Calendar.MILLISECOND))
-                        }
-                    }.timeInMillis
-                    result.add(date.toString())
-                }
-                if (options.isNotEmpty()) result.add(options.getOrElse(selectedOpt) { options.first() })
-                if (extraOptions.isNotEmpty()) result.add(extraOptions.getOrElse(selectedExtra) { extraOptions.first() })
-                if (tertiaryOptions.isNotEmpty()) result.add(tertiaryOptions.getOrElse(selectedTertiary) { tertiaryOptions.first() })
-                if (categoryOptionsFor != null) result.add(effectiveCategoryId.orEmpty())
-                submit.run({ onSave(result) }, onDismiss)
-            }, Modifier.weight(1f), primary = true, enabled = canSubmit, loading = submit.submitting)
-        }
-    }
-
-    if (includeTransactionDate && showTransactionDatePicker) {
-        MaterialDatePickerDialog(
-            onDismissRequest = { showTransactionDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    transactionDateState.selectedDateMillis?.let { selected ->
-                        transactionDateMillis = Calendar.getInstance().apply {
-                            timeInMillis = selected
-                            set(Calendar.HOUR_OF_DAY, if (includeTransactionTime) transactionHour else 0)
-                            set(Calendar.MINUTE, if (includeTransactionTime) transactionMinute else 0)
-                            set(Calendar.SECOND, 0)
-                            set(Calendar.MILLISECOND, 0)
-                        }.timeInMillis
-                    }
-                    showTransactionDatePicker = false
-                }) { Text("Pilih") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showTransactionDatePicker = false }) { Text("Batal") }
-            }
-        ) {
-            MaterialDatePicker(state = transactionDateState)
-        }
-    }
-}
-
 
 @Composable
 fun CashTransferDialog(

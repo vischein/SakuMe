@@ -7,12 +7,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sakume.personalfinance.data.GOAL_CATEGORIES
 import com.sakume.personalfinance.data.HOLDING_TYPES
 import com.sakume.personalfinance.ui.FinanceViewModel
+import com.sakume.personalfinance.ui.components.ChoiceField
 import com.sakume.personalfinance.ui.components.ConfirmDialog
-import com.sakume.personalfinance.ui.components.FormDialog
+import com.sakume.personalfinance.ui.components.DateField
 import com.sakume.personalfinance.ui.components.FormSheet
 import com.sakume.personalfinance.ui.components.InvestmentTransferDialog
 import com.sakume.personalfinance.ui.components.MoneyField
 import com.sakume.personalfinance.ui.components.TextField
+import com.sakume.personalfinance.ui.components.rememberChoiceState
+import com.sakume.personalfinance.ui.components.rememberDateState
 import com.sakume.personalfinance.ui.components.rememberMoneyState
 import com.sakume.personalfinance.ui.components.rememberTextState
 import com.sakume.personalfinance.ui.rupiah
@@ -92,24 +95,69 @@ fun DeleteInvestmentDialog(vm: FinanceViewModel, assetId: String, onDismiss: () 
     )
 }
 
+data class GoalForm(
+    val name: String,
+    val target: Long,
+    val dueMillis: Long?,
+    val category: String
+)
+
+@Composable
+private fun GoalFormSheet(
+    title: String,
+    keyPrefix: String,
+    nameLabel: String,
+    initialName: String,
+    initialTarget: String,
+    initialCategory: String?,
+    initialDue: Long?,
+    onDismiss: () -> Unit,
+    onSubmit: suspend (GoalForm) -> String?
+) {
+    val name = rememberTextState("$keyPrefix.name", initial = initialName, required = true)
+    val target = rememberMoneyState("$keyPrefix.target", initial = initialTarget, required = true)
+    val due = rememberDateState("$keyPrefix.due", initialDue)
+    val category = rememberChoiceState(
+        "$keyPrefix.category",
+        initialIndex = GOAL_CATEGORIES.indexOf(initialCategory).coerceAtLeast(0),
+        optionCount = GOAL_CATEGORIES.size
+    )
+    FormSheet(
+        title = title,
+        canSubmit = name.problem == null && target.problem == null,
+        onDismiss = onDismiss,
+        resetErrorOn = listOf(name.value, target.value, due.millis, category.index),
+        onSubmit = {
+            onSubmit(
+                GoalForm(
+                    name = name.text,
+                    target = target.amount,
+                    dueMillis = due.millis,
+                    category = category.selected(GOAL_CATEGORIES) ?: "Lainnya"
+                )
+            )
+        }
+    ) {
+        TextField(name, nameLabel)
+        MoneyField(target, "Target")
+        DateField("Tenggat (opsional)", due, optional = true)
+        ChoiceField("Kategori", GOAL_CATEGORIES, category, display = { it }, asChips = true)
+    }
+}
+
 @Composable
 fun AddGoalDialog(vm: FinanceViewModel, onDismiss: () -> Unit) {
-    FormDialog(
+    GoalFormSheet(
         title = "Goal tabungan baru",
-        fields = listOf("Nama goal (mis. Liburan Bali)", "Target"),
-        options = GOAL_CATEGORIES,
-        optionLabel = "Kategori",
-        optionsAsChips = true,
-        includeDueDate = true,
-        dueDateOptional = true,
-        dueDateLabel = "Tenggat (opsional)",
-        requiredFields = setOf(0, 1),
-        onDismiss = { onDismiss() }
-    ) { v ->
-        val target = v[1].filter { it.isDigit() }.toLongOrNull() ?: 0L
-        val due = v.getOrNull(2)?.toLongOrNull()
-        val category = v.getOrElse(3) { "Lainnya" }
-        vm.attempt { addGoal(v[0], target, due, category) }
+        keyPrefix = "addGoal",
+        nameLabel = "Nama goal (mis. Liburan Bali)",
+        initialName = "",
+        initialTarget = "",
+        initialCategory = null,
+        initialDue = null,
+        onDismiss = onDismiss
+    ) { form ->
+        vm.attempt { addGoal(form.name, form.target, form.dueMillis, form.category) }
     }
 }
 
@@ -120,47 +168,45 @@ fun EditGoalDialog(vm: FinanceViewModel, goalId: String, onDismiss: () -> Unit) 
     if (goal == null) {
         onDismiss()
     } else {
-        FormDialog(
+        GoalFormSheet(
             title = "Ubah goal",
-            fields = listOf("Nama goal", "Target"),
-            options = GOAL_CATEGORIES,
-            optionLabel = "Kategori",
-            optionsAsChips = true,
-            initialOptionIndex = GOAL_CATEGORIES.indexOf(goal.category).coerceAtLeast(0),
-            includeDueDate = true,
-            dueDateOptional = true,
-            dueDateLabel = "Tenggat (opsional)",
-            initialDueDateMillis = goal.deadlineMillis,
-            initialValues = listOf(goal.name, goal.target?.toString().orEmpty()),
-            requiredFields = setOf(0, 1),
-            onDismiss = { onDismiss() }
-        ) { v ->
-            val target = v[1].filter { it.isDigit() }.toLongOrNull() ?: 0L
-            val due = v.getOrNull(2)?.toLongOrNull()
-            val category = v.getOrElse(3) { goal.category }
-            vm.attempt { updateGoal(goal.id, v[0], target, due, category) }
+            keyPrefix = "editGoal.${goal.id}",
+            nameLabel = "Nama goal",
+            initialName = goal.name,
+            initialTarget = goal.target?.toString().orEmpty(),
+            initialCategory = goal.category,
+            initialDue = goal.deadlineMillis,
+            onDismiss = onDismiss
+        ) { form ->
+            vm.attempt { updateGoal(goal.id, form.name, form.target, form.dueMillis, form.category) }
         }
     }
 }
+
+data class HoldingForm(val name: String, val cost: Long, val type: String)
 
 @Composable
 fun AddHoldingDialog(vm: FinanceViewModel, platformId: String, onDismiss: () -> Unit) {
     val investments by vm.investments.collectAsStateWithLifecycle()
     val platform = investments.firstOrNull { it.id == platformId }
-    FormDialog(
+    val keyPrefix = "addHolding.$platformId"
+    val name = rememberTextState("$keyPrefix.name", required = true)
+    val cost = rememberMoneyState("$keyPrefix.cost", required = true)
+    val type = rememberChoiceState("$keyPrefix.type", optionCount = HOLDING_TYPES.size)
+    FormSheet(
         title = "Tambah aset" + (platform?.let { " di ${it.name}" } ?: ""),
-        fields = listOf("Nama aset (mis. BTC, VOO, AAPL)", "Modal"),
-        moneyFields = setOf(1),
-        manualMoneyFields = setOf(1),
-        options = HOLDING_TYPES,
-        optionLabel = "",
-        optionBeforeField = 0,
-        requiredFields = setOf(0, 1),
-        onDismiss = { onDismiss() }
-    ) { v ->
-        val cost = v[1].filter { it.isDigit() }.toLongOrNull() ?: 0L
-        if (platform == null) "Platform tidak ditemukan"
-        else vm.attempt { addHolding(platform.id, v[0], v[2], cost) }
+        canSubmit = name.problem == null && cost.problem == null,
+        onDismiss = onDismiss,
+        resetErrorOn = listOf(name.value, cost.value, type.index),
+        onSubmit = {
+            val form = HoldingForm(name.text, cost.amount, type.selected(HOLDING_TYPES).orEmpty())
+            if (platform == null) "Platform tidak ditemukan"
+            else vm.attempt { addHolding(platform.id, form.name, form.type, form.cost) }
+        }
+    ) {
+        ChoiceField("", HOLDING_TYPES, type, display = { it }, asChips = HOLDING_TYPES.size <= 3)
+        TextField(name, "Nama aset (mis. BTC, VOO, AAPL)")
+        MoneyField(cost, "Modal")
     }
 }
 

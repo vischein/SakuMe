@@ -6,31 +6,60 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sakume.personalfinance.ui.FinanceViewModel
 import com.sakume.personalfinance.ui.components.AccountPickerDialog
+import com.sakume.personalfinance.ui.components.ChoiceField
 import com.sakume.personalfinance.ui.components.ConfirmDialog
-import com.sakume.personalfinance.ui.components.FormDialog
+import com.sakume.personalfinance.ui.components.DateField
+import com.sakume.personalfinance.ui.components.FormSheet
+import com.sakume.personalfinance.ui.components.MoneyField
+import com.sakume.personalfinance.ui.components.SuggestionTextField
+import com.sakume.personalfinance.ui.components.TextField
+import com.sakume.personalfinance.ui.components.firstOfNextMonthMillis
+import com.sakume.personalfinance.ui.components.rememberChoiceState
+import com.sakume.personalfinance.ui.components.rememberDateState
+import com.sakume.personalfinance.ui.components.rememberMoneyState
+import com.sakume.personalfinance.ui.components.rememberTextState
+
+data class BillForm(
+    val provider: String,
+    val item: String,
+    val total: Long,
+    val dueMillis: Long?,
+    val tenorMonths: Int
+)
+
+private val BillTenors = listOf("1", "3", "6", "9", "12")
 
 @Composable
 fun AddBillDialog(vm: FinanceViewModel, onDismiss: () -> Unit) {
     val bills by vm.bills.collectAsStateWithLifecycle()
-    FormDialog(
+    val provider = rememberTextState("addBill.provider", required = true)
+    val item = rememberTextState("addBill.item", required = true)
+    val due = rememberDateState("addBill.due", firstOfNextMonthMillis())
+    val total = rememberMoneyState("addBill.total", required = true)
+    val tenor = rememberChoiceState("addBill.tenor", optionCount = BillTenors.size)
+    FormSheet(
         title = "Tambah tagihan",
-        fields = listOf("Provider", "Nama item", "Total nominal"),
-        options = listOf("1", "3", "6", "9", "12"),
-        optionLabel = "Tenor (bulan)",
-        optionDisplay = { "$it bulan" },
-        fieldSuggestions = mapOf(
-            0 to bills.map { it.provider }.distinct().sorted()
-        ),
-        requiredFields = setOf(0, 1, 2),
-        includeDueDate = true,
-        dueDateLabel = "Mulai / jatuh tempo pertama",
-        onDismiss = { onDismiss() }
-    ) { v ->
-        val total = v[2].filter { it.isDigit() }.toLongOrNull() ?: 0L
-        val due = v.getOrElse(3) { "" }.toLongOrNull()
-        val tenor = v.getOrElse(4) { "1" }.toIntOrNull() ?: 1
-        if (due == null) "Pilih tanggal jatuh tempo"
-        else vm.attempt { addBill(v[0], v[1], total, due, tenor) }
+        canSubmit = provider.problem == null && item.problem == null && total.problem == null,
+        onDismiss = onDismiss,
+        resetErrorOn = listOf(provider.value, item.value, due.millis, total.value, tenor.index),
+        onSubmit = {
+            val form = BillForm(
+                provider = provider.text,
+                item = item.text,
+                total = total.amount,
+                dueMillis = due.millis,
+                tenorMonths = tenor.selected(BillTenors)?.toIntOrNull() ?: 1
+            )
+            val dueMillis = form.dueMillis
+            if (dueMillis == null) "Pilih tanggal jatuh tempo"
+            else vm.attempt { addBill(form.provider, form.item, form.total, dueMillis, form.tenorMonths) }
+        }
+    ) {
+        SuggestionTextField(provider, "Provider", bills.map { it.provider }.distinct().sorted())
+        TextField(item, "Nama item")
+        DateField("Mulai / jatuh tempo pertama", due, optional = false)
+        MoneyField(total, "Total nominal")
+        ChoiceField("Tenor (bulan)", BillTenors, tenor, display = { "$it bulan" }, asChips = true)
     }
 }
 

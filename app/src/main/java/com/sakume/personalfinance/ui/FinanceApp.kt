@@ -1,11 +1,8 @@
 package com.sakume.personalfinance.ui
 
 import android.Manifest
-import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.core.content.FileProvider
-import java.io.File
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,9 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
-import com.sakume.personalfinance.data.BackupCodec
-import com.sakume.personalfinance.data.BackupManager
-import com.sakume.personalfinance.ui.components.BackupPasswordDialog
 import com.sakume.personalfinance.ui.components.SakuMeBottomBar
 import com.sakume.personalfinance.ui.components.MessageDialog
 import com.sakume.personalfinance.ui.isCashAccount
@@ -50,9 +44,7 @@ import com.sakume.personalfinance.ui.screens.InvestmentScreen
 import com.sakume.personalfinance.ui.screens.SettingsScreen
 import com.sakume.personalfinance.ui.theme.SakuMeTheme
 import com.sakume.personalfinance.ui.theme.Paper
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import com.sakume.personalfinance.data.CategoryEntity
 import com.sakume.personalfinance.ui.screens.CategoriesScreen
 import androidx.compose.foundation.layout.Box
@@ -65,6 +57,7 @@ import com.sakume.personalfinance.ui.components.LocalBottomBarInset
 import com.sakume.personalfinance.ui.dialogs.DialogHost
 import com.sakume.personalfinance.ui.dialogs.DialogState
 import com.sakume.personalfinance.ui.dialogs.DialogStateSaver
+import com.sakume.personalfinance.ui.dialogs.rememberBackupFlow
 import com.sakume.personalfinance.ui.dialogs.dialogForQuickAction
 
 private val BackStackSaver = listSaver<SnapshotStateList<String>, String>(
@@ -149,11 +142,11 @@ private fun FinanceAppContent(
     var investSegment by rememberSaveable { mutableStateOf<Int?>(null) }
     var dialog by rememberSaveable(stateSaver = DialogStateSaver) { mutableStateOf<DialogState>(DialogState.None) }
     var error by rememberSaveable { mutableStateOf("") }
-    var importResult by rememberSaveable { mutableStateOf("") }
-    var backupRefresh by remember { mutableStateOf(0) }
-    var pendingRestoreText by remember { mutableStateOf<String?>(null) }
-    var pwError by rememberSaveable { mutableStateOf<String?>(null) }
-    var shareAfterPassword by rememberSaveable { mutableStateOf(false) }
+    val backup = rememberBackupFlow(
+        vm = vm,
+        currentDialog = { dialog },
+        showDialog = { dialog = it }
+    )
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val investGoals = investments.filter { !it.archived && it.isGoal }
@@ -185,36 +178,11 @@ private fun FinanceAppContent(
     }
 
     LaunchedEffect(dialog) {
-        if (dialog == DialogState.EnterBackupPassword && pendingRestoreText == null) dialog = DialogState.None
+        if (dialog == DialogState.EnterBackupPassword && backup.pendingRestoreText == null) dialog = DialogState.None
     }
 
     BackHandler(enabled = backStack.isNotEmpty() || tab != "Home") {
         if (backStack.isNotEmpty()) navigateBack() else tab = "Home"
-    }
-
-    fun shareBackup() {
-        scope.launch {
-            try {
-                val text = vm.exportJson()
-                val file = withContext(Dispatchers.IO) {
-                    context.cacheDir.listFiles { f ->
-                        f.isFile && f.name.startsWith("sakume_backup_") && f.name.endsWith(".json")
-                    }?.forEach { it.delete() }
-                    File(context.cacheDir, "sakume_backup_${System.currentTimeMillis()}.json").also { it.writeText(text) }
-                }
-                val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
-                val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = "application/json"
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    putExtra(Intent.EXTRA_SUBJECT, "Backup SakuMe")
-                    putExtra(Intent.EXTRA_TEXT, "Backup data SakuMe")
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                context.startActivity(Intent.createChooser(intent, "Bagikan backup SakuMe"))
-            } catch (e: Exception) {
-                importResult = "Gagal membagikan backup: ${e.message}"
-            }
-        }
     }
 
     val notifPermission = rememberLauncherForActivityResult(
@@ -230,70 +198,6 @@ private fun FinanceAppContent(
 
     LaunchedEffect(Unit) {
         vm.errors.collect { message -> error = message }
-    }
-
-    fun restoreFromText(text: String, legacy: Boolean, password: CharArray? = null) {
-        vm.importJson(
-            json = text,
-            password = password,
-            onDone = { note ->
-                pendingRestoreText = null
-                pwError = null
-                if (dialog == DialogState.EnterBackupPassword) dialog = DialogState.None
-                backupRefresh++
-                importResult = ((if (legacy) "Data lama berhasil diimpor. " else "Backup berhasil dipulihkan. ") + note).trim()
-            },
-            error = { err ->
-                pendingRestoreText = null
-                pwError = null
-                if (dialog == DialogState.EnterBackupPassword) dialog = DialogState.None
-                importResult = "Gagal mengimpor: $err"
-            },
-            onNeedPassword = { wrong ->
-                pendingRestoreText = text
-                pwError = if (wrong) "Password salah (atau file backup rusak). Coba lagi." else null
-                dialog = DialogState.EnterBackupPassword
-            }
-        )
-    }
-
-    val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) scope.launch {
-            try {
-                val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
-                restoreFromText(text, BackupCodec.isLegacySakuMe(text))
-            } catch (e: Exception) {
-                importResult = "Gagal membaca file: ${e.message}"
-            }
-        }
-    }
-
-    val folderLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocumentTree()
-    ) { uri ->
-        if (uri != null) {
-            try {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                )
-                AppPrefs.setAutoBackupFolder(context, uri.toString())
-                scope.launch {
-                    val r = BackupManager.runBackup(context, force = true, source = "manual")
-                    backupRefresh++
-                    importResult = when {
-                        r.status == BackupManager.Status.FAILED -> "Folder dipilih, tetapi backup gagal: ${r.message}"
-                        r.status == BackupManager.Status.SKIPPED -> "Folder dipilih. Daftar backup di folder akan muncul di bawah."
-                        r.folderError != null -> r.folderError ?: ""
-                        else -> "Folder dipilih. Backup tersalin ke folder tersebut."
-                    }
-                }
-            } catch (e: Exception) {
-                importResult = "Folder tidak bisa dipakai: ${e.message}"
-            }
-        }
     }
 
     val density = LocalDensity.current
@@ -349,60 +253,16 @@ private fun FinanceAppContent(
                                     )
                                 } else if (subScreen == "backup") {
                                     BackupScreen(
-                                        refreshKey = backupRefresh,
+                                        refreshKey = backup.refreshKey,
                                         onBack = { navigateBack() },
-                                        onExport = {
-                                            if (BackupManager.hasPassword(context)) {
-                                                shareBackup()
-                                            } else {
-                                                shareAfterPassword = true
-                                                pwError = null
-                                                dialog = DialogState.SetBackupPassword
-                                            }
-                                        },
-                                        onSetPassword = {
-                                            shareAfterPassword = false
-                                            pwError = null
-                                            dialog = DialogState.SetBackupPassword
-                                        },
-                                        onImport = { importLauncher.launch(arrayOf("application/json", "text/plain", "text/*", "*/*")) },
-                                        onBackupNow = {
-                                            vm.backupNow { r ->
-                                                backupRefresh++
-                                                importResult = when (r.status) {
-                                                    BackupManager.Status.SAVED ->
-                                                        if (r.folderError != null) "Backup tersimpan di app, tetapi folder gagal: ${r.folderError}"
-                                                        else "Backup berhasil disimpan."
-                                                    BackupManager.Status.SKIPPED -> r.message
-                                                    BackupManager.Status.FAILED -> "Backup gagal: ${r.message}"
-                                                }
-                                            }
-                                        },
-                                        onPickFolder = { folderLauncher.launch(null) },
-                                        onClearFolder = {
-                                            AppPrefs.setAutoBackupFolder(context, null)
-                                            backupRefresh++
-                                        },
-                                        onRestore = { entry ->
-                                            scope.launch {
-                                                try {
-                                                    val text = BackupManager.readText(context, entry)
-                                                    restoreFromText(text, BackupCodec.isLegacySakuMe(text))
-                                                } catch (e: Exception) {
-                                                    importResult = "Gagal membaca backup: ${e.message}"
-                                                }
-                                            }
-                                        },
-                                        onDeleteEntry = { entry ->
-                                            scope.launch {
-                                                try {
-                                                    BackupManager.delete(context, entry)
-                                                } catch (e: Exception) {
-                                                    importResult = "Gagal menghapus: ${e.message}"
-                                                }
-                                                backupRefresh++
-                                            }
-                                        }
+                                        onExport = { backup.requestExport() },
+                                        onSetPassword = { backup.requestSetPassword() },
+                                        onImport = { backup.launchImport() },
+                                        onBackupNow = { backup.backupNow() },
+                                        onPickFolder = { backup.launchFolderPicker() },
+                                        onClearFolder = { backup.clearFolder() },
+                                        onRestore = { entry -> backup.restoreEntry(entry) },
+                                        onDeleteEntry = { entry -> backup.deleteEntry(entry) }
                                     )
                                 } else if (subScreen == "manageAccounts") {
                                     val txCountByAccount by vm.transactionCountByAccount.collectAsStateWithLifecycle()
@@ -575,96 +435,20 @@ private fun FinanceAppContent(
             }
         )
 
-        if (importResult.isNotBlank()) {
-            MessageDialog("Backup", importResult) { importResult = "" }
+        if (backup.importResult.isNotBlank()) {
+            MessageDialog("Backup", backup.importResult) { backup.importResult = "" }
         }
         if (error.isNotBlank()) {
             MessageDialog("Tidak dapat memproses", error) { error = "" }
         }
 
-        when (val d = dialog) {
-            DialogState.None -> Unit
-            DialogState.SetBackupPassword -> BackupPasswordDialog(
-                title = "Atur password backup",
-                detail = if (shareAfterPassword)
-                    "Untuk membagikan backup, atur dulu password backup. File ekspor hanya bisa dibuka dengan " +
-                        "password ini, di HP mana pun."
-                else
-                    "Password ini dipakai untuk semua backup berikutnya (otomatis maupun ekspor), supaya bisa " +
-                        "dipulihkan di HP lain atau setelah install ulang. Backup yang dibuat sebelum password " +
-                        "diganti tetap memakai password lamanya.",
-                confirmField = true,
-                errorText = pwError,
-                actionLabel = "Simpan",
-                onDismiss = { dialog = DialogState.None; pwError = null; shareAfterPassword = false },
-                onSubmit = { pw ->
-                    val share = shareAfterPassword
-                    dialog = DialogState.None
-                    pwError = null
-                    scope.launch {
-                        val saved = withContext(Dispatchers.IO) { BackupManager.setPassword(context, pw) }
-                        pw.fill('\u0000')
-                        if (!saved) {
-                            pwError = "Penyimpanan aman di HP ini tidak tersedia, password tidak tersimpan."
-                            dialog = DialogState.SetBackupPassword
-                            return@launch
-                        }
-                        val r = BackupManager.runBackup(context, force = true, source = "manual")
-                        val up = BackupManager.upgradeLegacyBackups(context)
-                        backupRefresh++
-                        val parts = mutableListOf("Password backup diatur.")
-                        var problem = false
-                        when (r.status) {
-                            BackupManager.Status.SAVED ->
-                                if (r.folderError != null) {
-                                    problem = true
-                                    parts += "Backup baru tersimpan di app, tetapi folder gagal: ${r.folderError}"
-                                } else {
-                                    parts += "Backup baru dengan password sudah dibuat."
-                                }
-                            BackupManager.Status.SKIPPED -> parts += r.message
-                            BackupManager.Status.FAILED -> {
-                                problem = true
-                                parts += "Backup baru gagal: ${r.message}"
-                            }
-                        }
-                        if (up.upgraded > 0) parts += "${up.upgraded} backup lama kini dikunci dengan password."
-                        if (up.failed > 0) {
-                            problem = true
-                            parts += "${up.failed} file backup lama tidak bisa diamankan (dienkripsi kunci HP/instalasi lain, atau rusak)."
-                        }
-                        if (share) {
-                            shareAfterPassword = false
-                            if (problem) importResult = parts.joinToString(" ")
-                            shareBackup()
-                        } else {
-                            importResult = parts.joinToString(" ")
-                        }
-                    }
-                }
-            )
-            DialogState.EnterBackupPassword -> BackupPasswordDialog(
-                title = "Backup dilindungi password",
-                detail = "Password backup di HP ini belum ada atau tidak cocok dengan file ini. " +
-                    "Masukkan password backup yang dipakai saat file ini dibuat.",
-                confirmField = false,
-                errorText = pwError,
-                actionLabel = "Pulihkan",
-                onDismiss = { dialog = DialogState.None; pwError = null; pendingRestoreText = null },
-                onSubmit = { pw ->
-                    val text = pendingRestoreText
-                    dialog = DialogState.None
-                    pwError = null
-                    if (text != null) restoreFromText(text, false, pw) else pw.fill('\u0000')
-                }
-            )
-            else -> DialogHost(
-                state = d,
-                vm = vm,
-                debtFilter = debtFilter,
-                onDismiss = { dialog = DialogState.None }
-            )
-        }
+        DialogHost(
+            state = dialog,
+            vm = vm,
+            debtFilter = debtFilter,
+            backup = backup,
+            onDismiss = { dialog = DialogState.None }
+        )
     }
 }
 

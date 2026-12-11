@@ -1,6 +1,16 @@
 package com.sakume.personalfinance.ui.components
 
+import android.app.DatePickerDialog
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import java.util.Calendar
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -101,6 +111,19 @@ fun TextField(state: TextState, label: String) {
 }
 
 @Composable
+fun SuggestionTextField(state: TextState, label: String, suggestions: List<String>) {
+    TextField(state, label)
+    if (suggestions.isNotEmpty()) {
+        val shown = suggestions.take(12)
+        SegmentedChips(
+            options = shown,
+            selectedIndex = shown.indexOfFirst { it.equals(state.value, ignoreCase = true) },
+            onSelect = { state.value = shown[it] }
+        )
+    }
+}
+
+@Composable
 fun MoneyField(state: MoneyState, label: String, autoZero: Boolean = false) {
     SheetField(
         value = state.value,
@@ -160,6 +183,8 @@ fun FormSheet(
     onDismiss: () -> Unit,
     resetErrorOn: List<Any?>,
     onSubmit: suspend () -> String?,
+    headerAction: (@Composable () -> Unit)? = null,
+    belowHeader: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val submit = rememberFormSubmit()
@@ -182,7 +207,9 @@ fun FormSheet(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false)
             )
+            headerAction?.invoke()
         }
+        belowHeader?.invoke()
         Spacer(Modifier.height(14.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
         SubmitErrorText(submit.error)
@@ -199,4 +226,117 @@ fun FormSheet(
             )
         }
     }
+}
+
+@Stable
+class DateState(initial: Long?) {
+    var millis by mutableStateOf(initial)
+}
+
+private val DateSaver = Saver<DateState, String>(
+    save = { it.millis?.toString().orEmpty() },
+    restore = { DateState(it.toLongOrNull()) }
+)
+
+@Composable
+fun rememberDateState(key: String, initial: Long?): DateState =
+    rememberSaveable(key, saver = DateSaver) { DateState(initial) }
+
+fun firstOfNextMonthMillis(): Long = Calendar.getInstance().apply {
+    add(Calendar.MONTH, 1)
+    set(Calendar.DAY_OF_MONTH, 1)
+    set(Calendar.HOUR_OF_DAY, 0)
+    set(Calendar.MINUTE, 0)
+    set(Calendar.SECOND, 0)
+    set(Calendar.MILLISECOND, 0)
+}.timeInMillis
+
+private val MonthNames = arrayOf("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
+
+internal fun formatDateLabel(ms: Long): String {
+    val c = Calendar.getInstance().apply { timeInMillis = ms }
+    return "%02d %s %d".format(c.get(Calendar.DAY_OF_MONTH), MonthNames[c.get(Calendar.MONTH)], c.get(Calendar.YEAR))
+}
+
+@Composable
+fun DateField(label: String, state: DateState, optional: Boolean) {
+    val context = LocalContext.current
+    val due = state.millis
+    Text(label, color = Muted, fontSize = SakuSp.Caption)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFFFFFFFF))
+            .clickable {
+                val c = Calendar.getInstance().apply { timeInMillis = state.millis ?: System.currentTimeMillis() }
+                DatePickerDialog(
+                    context,
+                    { _, y, m, d ->
+                        state.millis = Calendar.getInstance().apply {
+                            set(y, m, d, 0, 0, 0)
+                            set(Calendar.MILLISECOND, 0)
+                        }.timeInMillis
+                    },
+                    c.get(Calendar.YEAR),
+                    c.get(Calendar.MONTH),
+                    c.get(Calendar.DAY_OF_MONTH)
+                ).show()
+            }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column {
+            Text(
+                if (due != null) formatDateLabel(due) else "Tidak diatur",
+                color = if (due != null) Ink else Muted,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = SakuSp.BodyLarge
+            )
+            Text(
+                if (optional) "Ketuk untuk pilih tanggal (opsional)" else "Ketuk untuk pilih tanggal",
+                color = Muted,
+                fontSize = SakuSp.Caption
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (optional && due != null) {
+                Text(
+                    "Hapus",
+                    color = Muted,
+                    fontSize = SakuSp.Caption,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { state.millis = null }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+            }
+            Text("\uD83D\uDCC5", fontSize = SakuSp.Title)
+        }
+    }
+}
+
+@Stable
+class CategoryState(initial: String?) {
+    var id by mutableStateOf(initial)
+
+    fun effective(choices: List<com.sakume.personalfinance.data.CategoryEntity>): String? =
+        id?.takeIf { picked -> choices.any { it.id == picked } }
+}
+
+private val CategorySaver = Saver<CategoryState, String>(
+    save = { it.id.orEmpty() },
+    restore = { CategoryState(it.ifEmpty { null }) }
+)
+
+@Composable
+fun rememberCategoryState(key: String, initial: String? = null): CategoryState =
+    rememberSaveable(key, saver = CategorySaver) { CategoryState(initial) }
+
+@Composable
+fun CategoryField(choices: List<com.sakume.personalfinance.data.CategoryEntity>, state: CategoryState) {
+    CategoryGrid(choices, state.effective(choices)) { state.id = it }
 }

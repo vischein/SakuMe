@@ -8,10 +8,13 @@ fun DialogHost(
     state: DialogState,
     vm: FinanceViewModel,
     debtFilter: String,
+    backup: BackupFlow,
     onDismiss: () -> Unit
 ) {
     when (state) {
-        DialogState.None, DialogState.SetBackupPassword, DialogState.EnterBackupPassword -> Unit
+        DialogState.None -> Unit
+        DialogState.SetBackupPassword -> SetBackupPasswordDialog(backup)
+        DialogState.EnterBackupPassword -> EnterBackupPasswordDialog(backup)
         DialogState.AddAccount -> AddAccountDialog(vm, onDismiss)
         is DialogState.RenameAccount -> RenameAccountDialog(vm, state.id, onDismiss)
         is DialogState.DeleteAccount -> DeleteAccountDialog(vm, state.id, onDismiss)
