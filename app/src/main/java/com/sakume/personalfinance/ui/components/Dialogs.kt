@@ -506,7 +506,31 @@ fun CashTransferDialog(
     val otherAccount = otherAccounts.firstOrNull { it.id == otherSelected } ?: otherAccounts.firstOrNull()
     val cashAccount = cashAccounts.firstOrNull { it.id == cashSelected } ?: cashAccounts.firstOrNull()
 
-    AppBottomSheet({ if (!submit.submitting) onDismiss() }) {
+    AppBottomSheet(
+        onDismiss = { if (!submit.submitting) onDismiss() },
+        footer = {
+            SubmitErrorText(submit.error)
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SheetButton("Batal", onDismiss, Modifier.weight(1f), primary = false, enabled = !submit.submitting)
+                SheetButton(
+                    if (isWithdraw) "Tarik" else "Setor",
+                    {
+                        val amount = amountDigits.toLongOrNull() ?: 0L
+                        val other = otherAccount
+                        val cash = cashAccount
+                        if (other != null && cash != null && amount > 0) {
+                            submit.run({ onConfirm(isWithdraw, other, cash, amount, note) }, onDismiss)
+                        }
+                    },
+                    Modifier.weight(1f),
+                    primary = true,
+                    enabled = otherAccount != null && cashAccount != null && (amountDigits.toLongOrNull() ?: 0L) > 0,
+                    loading = submit.submitting
+                )
+            }
+        }
+    ) {
         Text(if (isWithdraw) "Tarik tunai" else "Setor tunai", fontWeight = FontWeight.Bold, fontSize = SakuSp.TitleLarge, color = Ink)
         Spacer(Modifier.height(14.dp))
 
@@ -555,26 +579,6 @@ fun CashTransferDialog(
             }
         }
 
-        SubmitErrorText(submit.error)
-        Spacer(Modifier.height(18.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SheetButton("Batal", onDismiss, Modifier.weight(1f), primary = false, enabled = !submit.submitting)
-            SheetButton(
-                if (isWithdraw) "Tarik" else "Setor",
-                {
-                    val amount = amountDigits.toLongOrNull() ?: 0L
-                    val other = otherAccount
-                    val cash = cashAccount
-                    if (other != null && cash != null && amount > 0) {
-                        submit.run({ onConfirm(isWithdraw, other, cash, amount, note) }, onDismiss)
-                    }
-                },
-                Modifier.weight(1f),
-                primary = true,
-                enabled = otherAccount != null && cashAccount != null && (amountDigits.toLongOrNull() ?: 0L) > 0,
-                loading = submit.submitting
-            )
-        }
     }
 }
 
@@ -736,7 +740,30 @@ fun WeeklyScheduleDialog(
     var day by rememberSavedInt { 2 }
     var selected by rememberSaveable { mutableStateOf(accounts.firstOrNull()?.id ?: "") }
 
-    AppBottomSheet({ if (!submit.submitting) onDismiss() }) {
+    AppBottomSheet(
+        onDismiss = { if (!submit.submitting) onDismiss() },
+        footer = {
+            SubmitErrorText(submit.error)
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SheetButton("Batal", onDismiss, Modifier.weight(1f), primary = false, enabled = !submit.submitting)
+                SheetButton(
+                    "Simpan",
+                    {
+                        val account = accounts.firstOrNull { it.id == selected }
+                        if (account != null) {
+                            val amount = (amountDigits.toLongOrNull() ?: 0L)
+                            submit.run({ onConfirm(account, amount, day) }, onDismiss)
+                        }
+                    },
+                    Modifier.weight(1f),
+                    primary = true,
+                    enabled = accounts.isNotEmpty() && (amountDigits.toLongOrNull() ?: 0L) > 0,
+                    loading = submit.submitting
+                )
+            }
+        }
+    ) {
         Text(title, fontWeight = FontWeight.Bold, fontSize = SakuSp.TitleLarge, color = Ink)
         Spacer(Modifier.height(14.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -756,25 +783,6 @@ fun WeeklyScheduleDialog(
             )
             Text("Dari rekening", color = Muted, fontSize = SakuSp.Caption)
             AccountCardList(accounts, selected) { selected = it }
-        }
-        SubmitErrorText(submit.error)
-        Spacer(Modifier.height(16.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SheetButton("Batal", onDismiss, Modifier.weight(1f), primary = false, enabled = !submit.submitting)
-            SheetButton(
-                "Simpan",
-                {
-                    val account = accounts.firstOrNull { it.id == selected }
-                    if (account != null) {
-                        val amount = (amountDigits.toLongOrNull() ?: 0L)
-                        submit.run({ onConfirm(account, amount, day) }, onDismiss)
-                    }
-                },
-                Modifier.weight(1f),
-                primary = true,
-                enabled = accounts.isNotEmpty() && (amountDigits.toLongOrNull() ?: 0L) > 0,
-                loading = submit.submitting
-            )
         }
     }
 }
@@ -798,7 +806,31 @@ fun InvestmentTransferDialog(
     var feeDigits by rememberSaveable { mutableStateOf("") }
     var selected by rememberSaveable { mutableStateOf(accounts.firstOrNull()?.id ?: "") }
 
-    AppBottomSheet({ if (!submit.submitting) onDismiss() }) {
+    AppBottomSheet(
+        onDismiss = { if (!submit.submitting) onDismiss() },
+        footer = {
+            SubmitErrorText(submit.error)
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SheetButton("Batal", onDismiss, Modifier.weight(1f), primary = false, enabled = !submit.submitting)
+                SheetButton(
+                    "Simpan",
+                    {
+                        val account = accounts.firstOrNull { it.id == selected }
+                        if (account != null) {
+                            val amount = (amountDigits.toLongOrNull() ?: 0L)
+                            val fee = if (showFee) feeDigits.toLongOrNull() ?: 0L else 0L
+                            submit.run({ onConfirm(account, amount, fee) }, onDismiss)
+                        }
+                    },
+                    Modifier.weight(1f),
+                    primary = true,
+                    enabled = accounts.isNotEmpty() && (amountDigits.toLongOrNull() ?: 0L) > 0,
+                    loading = submit.submitting
+                )
+            }
+        }
+    ) {
         Text(title, fontWeight = FontWeight.Bold, fontSize = SakuSp.TitleLarge, color = Ink)
         if (infoText != null) {
             Spacer(Modifier.height(4.dp))
@@ -825,26 +857,6 @@ fun InvestmentTransferDialog(
             }
             Text(accountLabel, color = Muted, fontSize = SakuSp.Caption)
             AccountCardList(accounts, selected) { selected = it; submit.error = null }
-        }
-        SubmitErrorText(submit.error)
-        Spacer(Modifier.height(16.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SheetButton("Batal", onDismiss, Modifier.weight(1f), primary = false, enabled = !submit.submitting)
-            SheetButton(
-                "Simpan",
-                {
-                    val account = accounts.firstOrNull { it.id == selected }
-                    if (account != null) {
-                        val amount = (amountDigits.toLongOrNull() ?: 0L)
-                        val fee = if (showFee) feeDigits.toLongOrNull() ?: 0L else 0L
-                        submit.run({ onConfirm(account, amount, fee) }, onDismiss)
-                    }
-                },
-                Modifier.weight(1f),
-                primary = true,
-                enabled = accounts.isNotEmpty() && (amountDigits.toLongOrNull() ?: 0L) > 0,
-                loading = submit.submitting
-            )
         }
     }
 }
@@ -914,7 +926,24 @@ fun DebtPaymentDialog(
     val amount = amountDigits.toLongOrNull() ?: 0L
     val valid = amount in 1L..remaining && accounts.isNotEmpty()
 
-    AppBottomSheet({ if (!submit.submitting) onDismiss() }) {
+    AppBottomSheet(
+        onDismiss = { if (!submit.submitting) onDismiss() },
+        footer = {
+            SubmitErrorText(submit.error)
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SheetButton("Batal", onDismiss, Modifier.weight(1f), primary = false, enabled = !submit.submitting)
+                SheetButton(
+                    if (amount == remaining) "Lunasi" else "Simpan",
+                    { accounts.firstOrNull { it.id == selected }?.let { acc -> submit.run({ onConfirm(acc, amount) }, onDismiss) } },
+                    Modifier.weight(1f),
+                    primary = true,
+                    enabled = valid,
+                    loading = submit.submitting
+                )
+            }
+        }
+    ) {
         Text(title, fontWeight = FontWeight.Bold, fontSize = SakuSp.TitleLarge, color = Ink)
         Spacer(Modifier.height(6.dp))
         Text(
@@ -943,19 +972,6 @@ fun DebtPaymentDialog(
         Text("Rekening", color = Muted, fontSize = SakuSp.Caption)
         Spacer(Modifier.height(4.dp))
         AccountCardList(accounts, selected) { selected = it; submit.error = null }
-        SubmitErrorText(submit.error)
-        Spacer(Modifier.height(16.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SheetButton("Batal", onDismiss, Modifier.weight(1f), primary = false, enabled = !submit.submitting)
-            SheetButton(
-                if (amount == remaining) "Lunasi" else "Simpan",
-                { accounts.firstOrNull { it.id == selected }?.let { acc -> submit.run({ onConfirm(acc, amount) }, onDismiss) } },
-                Modifier.weight(1f),
-                primary = true,
-                enabled = valid,
-                loading = submit.submitting
-            )
-        }
     }
 }
 
@@ -1062,7 +1078,21 @@ fun BackupPasswordDialog(
         else -> null
     }
 
-    AppBottomSheet(onDismiss) {
+    AppBottomSheet(
+        onDismiss = onDismiss,
+        footer = {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SheetButton("Batal", onDismiss, Modifier.weight(1f), primary = false)
+                SheetButton(
+                    actionLabel,
+                    { if (valid) onSubmit(password.toCharArray()) },
+                    Modifier.weight(1f),
+                    primary = true,
+                    enabled = valid
+                )
+            }
+        }
+    ) {
         Text(title, fontWeight = FontWeight.Bold, fontSize = SakuSp.Title, color = Ink)
         Spacer(Modifier.height(8.dp))
         Text(detail, color = Muted, fontSize = SakuSp.Body)
@@ -1104,17 +1134,6 @@ fun BackupPasswordDialog(
             Text(inlineError, color = Red, fontSize = SakuSp.Caption, fontWeight = FontWeight.SemiBold)
         } else if (confirmField && password.isEmpty()) {
             Text("Minimal $minLength karakter.", color = Muted, fontSize = SakuSp.Caption)
-        }
-        Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SheetButton("Batal", onDismiss, Modifier.weight(1f), primary = false)
-            SheetButton(
-                actionLabel,
-                { if (valid) onSubmit(password.toCharArray()) },
-                Modifier.weight(1f),
-                primary = true,
-                enabled = valid
-            )
         }
     }
 }
