@@ -151,14 +151,14 @@ private fun FinanceAppContent(
     val scope = rememberCoroutineScope()
     val investGoals = investments.filter { !it.archived && it.isGoal }
     val investPlatforms = investments.filter { !it.archived && !it.isGoal }
-    val activeInvestSegment = investSegment ?: if (investGoals.isEmpty() && investPlatforms.isNotEmpty()) 1 else 0
+    val activeInvestSegment = investSegment ?: 0
 
     LaunchedEffect(requestedTab) {
         val t = requestedTab
         if (t != null) {
             if (t in setOf("Home", "Analisis", "Bills", "Invest", "Debts", "More")) {
                 if (t == "Debts" || t == "More") {
-                    investSegment = 2
+                    investSegment = 0
                     tab = "Invest"
                 } else {
                     tab = t
@@ -326,17 +326,17 @@ private fun FinanceAppContent(
                                                     tab = "Invest"
                                                 }
                                                 action == "invest:goals" -> {
-                                                    investSegment = 0
+                                                    investSegment = 2
                                                     tab = "Invest"
                                                 }
                                                 action == "more:piutang" -> {
                                                     debtFilter = "Piutang"
-                                                    investSegment = 2
+                                                    investSegment = 0
                                                     tab = "Invest"
                                                 }
                                                 action == "more:utang" -> {
                                                     debtFilter = "Utang"
-                                                    investSegment = 2
+                                                    investSegment = 0
                                                     tab = "Invest"
                                                 }
                                                 else -> dialog = dialogForQuickAction(action)
@@ -363,7 +363,7 @@ private fun FinanceAppContent(
                                         onOpenDebts = { filter ->
                                             debtFilter = filter
                                             resetNavigation()
-                                            investSegment = 2
+                                            investSegment = 0
                                             tab = "Invest"
                                         },
                                         periodIndex = analyticsPeriodIndex,

@@ -130,7 +130,7 @@ fun SakuMeBottomBar(
                 outlined = Icons.AutoMirrored.Outlined.ReceiptLong,
             ),
             when (investSegment) {
-                0 -> BottomNavItem("Invest", R.string.nav_goals, Icons.Filled.Savings, Icons.Outlined.Savings)
+                0 -> BottomNavItem("Invest", R.string.nav_debts, Icons.Filled.SwapVert, Icons.Outlined.SwapVert)
                 1 ->
                     BottomNavItem(
                         "Invest",
@@ -138,7 +138,7 @@ fun SakuMeBottomBar(
                         Icons.AutoMirrored.Filled.TrendingUp,
                         Icons.AutoMirrored.Outlined.TrendingUp,
                     )
-                else -> BottomNavItem("Invest", R.string.nav_debts, Icons.Filled.SwapVert, Icons.Outlined.SwapVert)
+                else -> BottomNavItem("Invest", R.string.nav_goals, Icons.Filled.Savings, Icons.Outlined.Savings)
             },
         )
     var menuOpen by remember { mutableStateOf(false) }
