@@ -69,6 +69,9 @@ import com.sakume.personalfinance.ui.rupiah
 import com.sakume.personalfinance.ui.theme.CardBg
 import com.sakume.personalfinance.ui.theme.CancelBg
 import com.sakume.personalfinance.ui.theme.PanelSoft
+import com.sakume.personalfinance.ui.theme.Panel
+import com.sakume.personalfinance.ui.theme.Accent
+import androidx.compose.ui.graphics.Brush
 import com.sakume.personalfinance.ui.theme.Green
 import com.sakume.personalfinance.ui.theme.GreenSoft
 import com.sakume.personalfinance.ui.theme.Ink
@@ -301,8 +304,8 @@ private val ChipTrack = CancelBg
 private val ChipHairline = Ink.copy(alpha = 0.0f)
 private val ChipPill = RoundedCornerShape(50)
 
-private val SegmentInset = 0.dp
-private val SegmentHeight = 44.dp
+private val SegmentInset = 4.dp
+private val SegmentHeight = 50.dp
 private val SegmentTextPad = 14.dp
 private val SegmentMaxWidth = 220.dp
 private val SegmentIconSize = 16.dp
@@ -323,12 +326,12 @@ private fun badgeLabel(n: Int) = if (n > 99) "99+" else n.toString()
 @Composable
 private fun CountBadge(count: Int, selected: Boolean) {
     val bg by animateColorAsState(
-        if (selected) Ink else Ink.copy(alpha = 0.10f),
+        if (selected) Color.White else Ink.copy(alpha = 0.10f),
         tween(220),
         label = "badgeBg"
     )
     val fg by animateColorAsState(
-        if (selected) Color.White else Muted,
+        if (selected) Ink else Muted,
         tween(220),
         label = "badgeFg"
     )
@@ -443,14 +446,14 @@ fun SegmentedChips(
                         .fillMaxHeight()
                         .alpha(indicatorAlpha)
                         .shadow(
-                            elevation = 2.5.dp,
+                            elevation = 5.dp,
                             shape = ChipPill,
                             clip = false,
-                            ambientColor = Ink.copy(alpha = 0.10f),
-                            spotColor = Ink.copy(alpha = 0.18f)
+                            ambientColor = Accent.copy(alpha = 0.30f),
+                            spotColor = Accent.copy(alpha = 0.60f)
                         )
-                        .background(Color.White, ChipPill)
-                        .border(0.5.dp, ChipHairline, ChipPill)
+                        .background(Brush.horizontalGradient(listOf(Ink, Panel)), ChipPill)
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), ChipPill)
                 )
                 Row(Modifier.fillMaxSize()) {
                     options.forEachIndexed { i, label ->
@@ -483,7 +486,7 @@ private fun SegmentItem(
     val source = remember { MutableInteractionSource() }
     val scale by rememberPressScale(source)
     val fg by animateColorAsState(
-        if (selected) Ink else Muted,
+        if (selected) Color.White else Muted,
         tween(220),
         label = "segmentText"
     )
@@ -514,7 +517,7 @@ private fun SegmentItem(
                 text = label,
                 color = fg,
                 fontSize = SakuSp.Label,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
