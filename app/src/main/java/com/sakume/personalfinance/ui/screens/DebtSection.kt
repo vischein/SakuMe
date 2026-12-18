@@ -225,7 +225,6 @@ private fun FilterPill(label: String, count: Int, selected: Boolean, onClick: ()
             .touchTarget()
             .clip(RoundedCornerShape(50))
             .background(if (selected) Ink else CardBg)
-            .border(if (selected) BorderStroke(1.dp, Ink) else HairlineBorder, RoundedCornerShape(50))
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -500,7 +499,6 @@ private fun PersonLedger(
             .fillMaxWidth()
             .clip(CardShape)
             .background(CardBg)
-            .border(HairlineBorder, CardShape)
             .animateContentSize()
     ) {
         Row(
@@ -648,7 +646,6 @@ private fun SingleDebtCard(
             .fillMaxWidth()
             .clip(CardShape)
             .background(CardBg)
-            .border(HairlineBorder, CardShape)
             .clickable(onClickLabel = "Buka menu $name") { menuOpen = true }
     ) {
         Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp)) {
