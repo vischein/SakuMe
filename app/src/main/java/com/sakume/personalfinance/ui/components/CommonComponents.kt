@@ -306,6 +306,10 @@ private val ChipPill = RoundedCornerShape(50)
 
 private val SegmentInset = 4.dp
 private val SegmentHeight = 50.dp
+private val SegmentOuterRadius = SegmentHeight / 2
+private val SegmentInnerRadius = (SegmentOuterRadius - SegmentInset).coerceAtLeast(0.dp)
+private val SegmentTrackShape = RoundedCornerShape(SegmentOuterRadius)
+private val SegmentIndicatorShape = RoundedCornerShape(SegmentInnerRadius)
 private val SegmentTextPad = 14.dp
 private val SegmentMaxWidth = 220.dp
 private val SegmentIconSize = 16.dp
@@ -426,18 +430,21 @@ fun SegmentedChips(
         }
 
         Box(
-            Modifier
+            modifier = Modifier
                 .fillMaxWidth()
-                .touchTarget().height(SegmentHeight)
-                .clip(ChipPill)
+                .height(SegmentHeight)
+                .clip(SegmentTrackShape)
                 .background(ChipTrack)
                 .horizontalScroll(scrollState)
+                .touchTarget(),
+            contentAlignment = Alignment.CenterStart
         ) {
             Box(
-                Modifier
-                    .padding(SegmentInset)
-                    .width(totalWidth)
+                modifier = Modifier
+                    .width(totalWidth + SegmentInset * 2)
                     .fillMaxHeight()
+                    .padding(SegmentInset),
+                contentAlignment = Alignment.CenterStart
             ) {
                 Box(
                     Modifier
@@ -445,17 +452,12 @@ fun SegmentedChips(
                         .width(indicatorW)
                         .fillMaxHeight()
                         .alpha(indicatorAlpha)
-                        .shadow(
-                            elevation = 5.dp,
-                            shape = ChipPill,
-                            clip = false,
-                            ambientColor = Accent.copy(alpha = 0.30f),
-                            spotColor = Accent.copy(alpha = 0.60f)
-                        )
-                        .background(Brush.horizontalGradient(listOf(Ink, Panel)), ChipPill)
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), ChipPill)
+                        .background(CardBg, SegmentIndicatorShape)
                 )
-                Row(Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     options.forEachIndexed { i, label ->
                         SegmentItem(
                             label = label,
@@ -486,7 +488,7 @@ private fun SegmentItem(
     val source = remember { MutableInteractionSource() }
     val scale by rememberPressScale(source)
     val fg by animateColorAsState(
-        if (selected) Color.White else Muted,
+        if (selected) Ink else Muted,
         tween(220),
         label = "segmentText"
     )
