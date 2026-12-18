@@ -93,7 +93,6 @@ fun ManageAccountsScreen(
     onTransfer: () -> Unit = {},
     onAddTx: () -> Unit,
     onAccountClick: (AccountEntity) -> Unit = {},
-    onCash: () -> Unit = {},
     onRename: (AccountEntity) -> Unit = {},
     onDelete: (AccountEntity) -> Unit,
     onReorder: (List<String>) -> Unit,
@@ -222,18 +221,10 @@ fun ManageAccountsScreen(
                 onClick = onAddTx,
             )
             CompactAction(
-                icon = Icons.Filled.Payments,
-                label = "Tarik Tunai",
-                bg = Color.White,
-                fg = Ink,
-                modifier = Modifier.weight(1f),
-                onClick = onCash,
-            )
-            CompactAction(
                 icon = Icons.Filled.SwapHoriz,
                 label = "Transfer",
-                bg = Ink,
-                fg = Color.White,
+                bg = Color.White,
+                fg = Ink,
                 modifier = Modifier.weight(1f),
                 onClick = onTransfer,
             )

@@ -19,7 +19,6 @@ fun DialogHost(
         is DialogState.RenameAccount -> RenameAccountDialog(vm, state.id, onDismiss)
         is DialogState.DeleteAccount -> DeleteAccountDialog(vm, state.id, onDismiss)
         DialogState.Transfer -> TransferDialog(vm, onDismiss)
-        DialogState.Cash -> CashDialog(vm, onDismiss)
         DialogState.AddTransaction -> AddTransactionDialog(vm, onDismiss)
         is DialogState.EditTransaction -> EditTransactionDialog(vm, state.id, onDismiss)
         is DialogState.DeleteTransaction -> DeleteTransactionDialog(vm, state.id, onDismiss)

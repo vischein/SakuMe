@@ -273,7 +273,6 @@ private fun FinanceAppContent(
                                         onTransfer = { dialog = DialogState.Transfer },
                                         onAddTx = { dialog = DialogState.AddTransaction },
                                         onAccountClick = { account -> historyAccountId = account.id; navigateTo("txHistory") },
-                                        onCash = { dialog = DialogState.Cash },
                                         onRename = { a -> dialog = DialogState.RenameAccount(a.id) },
                                         onDelete = { a -> dialog = DialogState.DeleteAccount(a.id) },
                                         onReorder = { ids -> vm.reorderAccounts(ids) },

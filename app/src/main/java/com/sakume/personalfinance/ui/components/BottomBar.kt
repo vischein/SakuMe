@@ -37,7 +37,6 @@ import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CallReceived
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Savings
@@ -103,7 +102,6 @@ private data class QuickAction(
 private val quickActions =
     listOf(
         QuickAction("transaction", R.string.nav_quick_transaction, Icons.Filled.Add),
-        QuickAction("cash", R.string.nav_quick_cash, Icons.Filled.CallReceived),
         QuickAction("transfer", R.string.nav_quick_transfer, Icons.Filled.SwapHoriz),
         QuickAction("bill", R.string.nav_quick_bill, Icons.AutoMirrored.Filled.ReceiptLong),
         QuickAction("investment", R.string.nav_quick_investment, Icons.AutoMirrored.Filled.TrendingUp),

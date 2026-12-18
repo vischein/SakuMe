@@ -232,8 +232,14 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteCategory(id: String, error: (String) -> Unit) =
         run({ deleteCategory(id) }, error)
 
-    fun transfer(from: String, to: String, amount: Long, note: String = "", error: (String) -> Unit) =
-        run({ transfer(from, to, amount, note) }, error)
+    fun transfer(
+        from: String,
+        to: String,
+        amount: Long,
+        note: String = "",
+        dateMillis: Long = System.currentTimeMillis(),
+        error: (String) -> Unit
+    ) = run({ transfer(from, to, amount, note, dateMillis) }, error)
 
     fun addBill(provider: String, item: String, amount: Long, due: Long, tenor: Int, error: (String) -> Unit) =
         run({ addBill(provider, item, amount, due, tenor) }, error)

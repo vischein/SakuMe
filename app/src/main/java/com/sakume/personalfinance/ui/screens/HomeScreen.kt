@@ -826,15 +826,10 @@ private fun TopBlock(
                 modifier = Modifier.weight(1f)
             ) { onAction("transaction") }
             ActionPill(
-                icon = Icons.Filled.CallReceived,
-                label = "Tarik",
-                primary = true,
-                description = "Tarik tunai",
-                modifier = Modifier.weight(1f)
-            ) { onAction("cash") }
-            ActionPill(
                 icon = Icons.Filled.SwapHoriz,
                 label = "Transfer",
+                primary = true,
+                description = "Transfer, tarik, atau setor tunai",
                 modifier = Modifier.weight(1f)
             ) { onAction("transfer") }
         }

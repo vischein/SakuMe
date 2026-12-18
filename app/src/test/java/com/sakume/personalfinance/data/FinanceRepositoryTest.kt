@@ -61,6 +61,24 @@ class FinanceRepositoryTest {
         assertEquals(txs[0].transferGroupId, txs[1].transferGroupId)
     }
 
+    @Test fun transferUsesGivenDateForBothLegs() = runTest {
+        repo.addAccount("Bank", "Bank", 5_000)
+        val bank = db.dao().allAccounts().first { it.name == "Bank" }
+        val date = 1_700_000_000_000L
+        repo.transfer(cashId, bank.id, 10_000, "Tarik tunai", date)
+        val txs = db.dao().allTransactions()
+        assertEquals(2, txs.size)
+        assertTrue(txs.all { it.dateMillis == date })
+    }
+
+    @Test fun transferRejectsInvalidDate() = runTest {
+        repo.addAccount("Bank", "Bank", 0)
+        val bank = db.dao().allAccounts().first { it.name == "Bank" }
+        assertThrows(IllegalArgumentException::class.java) { kotlinx.coroutines.runBlocking { repo.transfer(cashId, bank.id, 1_000, "", 0L) } }
+        assertEquals(100_000L, db.dao().account(cashId)!!.balance)
+        assertTrue(db.dao().allTransactions().isEmpty())
+    }
+
     @Test fun transferRejectsInsufficientFundsAtomically() = runTest {
         repo.addAccount("Bank", "Bank", 0)
         val bank = db.dao().allAccounts().first { it.name == "Bank" }

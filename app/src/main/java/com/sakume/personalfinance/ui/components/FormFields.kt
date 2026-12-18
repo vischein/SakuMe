@@ -166,13 +166,13 @@ fun <T> ChoiceField(
 }
 
 @Composable
-fun AccountField(label: String, accounts: List<AccountEntity>, state: ChoiceState) {
+fun AccountField(label: String, accounts: List<AccountEntity>, state: ChoiceState, showBalance: Boolean = true) {
     ChoiceField(
         label = label,
         options = accounts,
         state = state,
         display = { it.name },
-        secondary = { rupiah(it.balance) }
+        secondary = { if (showBalance) rupiah(it.balance) else null }
     )
 }
 

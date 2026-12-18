@@ -97,6 +97,29 @@ class TransactionDisplayTest {
         assertEquals(list[0], result[2])
     }
 
+    @Test fun cashAccountIsDetectedByTypeEvenWithCustomNameAndNote() {
+        val accounts = listOf(
+            AccountEntity(id = "c1", name = "Dompet", type = "Cash", balance = 0L, openingBalance = 0L, sortOrder = 0),
+            account("b1", "Seabank"),
+        )
+        val withdraw = listOf(
+            tx("o1", "transfer_out", "b1", 300, group = "g1", note = "Buat belanja"),
+            tx("i1", "transfer_in", "c1", 300, group = "g1", note = "Buat belanja"),
+        )
+        val w = buildDisplayTransactions(withdraw, accounts).single()
+        assertEquals("expense", w.type)
+        assertEquals("Tarik tunai", w.category)
+        assertEquals(CategoryIds.TUNAI, w.categoryId)
+
+        val deposit = listOf(
+            tx("o2", "transfer_out", "c1", 200, group = "g2", note = "Ditabung"),
+            tx("i2", "transfer_in", "b1", 200, group = "g2", note = "Ditabung"),
+        )
+        val d = buildDisplayTransactions(deposit, accounts).single()
+        assertEquals("income", d.type)
+        assertEquals("Setor tunai", d.category)
+    }
+
     @Test fun orphanLegsAndUnknownAccountsFallBackToRekening() {
         val accounts = listOf(account("a1", "BCA"))
         val list = listOf(

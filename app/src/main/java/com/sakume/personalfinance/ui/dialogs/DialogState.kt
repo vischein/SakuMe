@@ -12,7 +12,6 @@ sealed interface DialogState {
     data class RenameAccount(val id: String) : DialogState
     data class DeleteAccount(val id: String) : DialogState
     data object Transfer : DialogState
-    data object Cash : DialogState
 
     data object AddTransaction : DialogState
     data class EditTransaction(val id: String) : DialogState
@@ -48,8 +47,7 @@ sealed interface DialogState {
 
 fun dialogForQuickAction(key: String): DialogState = when (key) {
     "transaction" -> DialogState.AddTransaction
-    "cash" -> DialogState.Cash
-    "transfer" -> DialogState.Transfer
+    "cash", "transfer" -> DialogState.Transfer
     "bill" -> DialogState.AddBill
     "investment" -> DialogState.AddInvestment
     "goal" -> DialogState.AddGoal
@@ -70,7 +68,6 @@ private fun encodeDialog(state: DialogState): List<String> = when (state) {
     is DialogState.RenameAccount -> listOf("renameAccount", state.id)
     is DialogState.DeleteAccount -> listOf("deleteAccount", state.id)
     DialogState.Transfer -> listOf("transfer")
-    DialogState.Cash -> listOf("cash")
     DialogState.AddTransaction -> listOf("addTransaction")
     is DialogState.EditTransaction -> listOf("editTransaction", state.id)
     is DialogState.DeleteTransaction -> listOf("deleteTransaction", state.id)
@@ -110,7 +107,7 @@ private fun decodeDialog(saved: List<String>): DialogState {
         "renameAccount" -> id?.let { DialogState.RenameAccount(it) }
         "deleteAccount" -> id?.let { DialogState.DeleteAccount(it) }
         "transfer" -> DialogState.Transfer
-        "cash" -> DialogState.Cash
+        "cash" -> DialogState.Transfer
         "addTransaction" -> DialogState.AddTransaction
         "editTransaction" -> id?.let { DialogState.EditTransaction(it) }
         "deleteTransaction" -> id?.let { DialogState.DeleteTransaction(it) }

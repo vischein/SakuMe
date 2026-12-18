@@ -380,20 +380,26 @@ class FinanceRepository(private val db: AppDatabase) {
         }
     }
 
-    suspend fun transfer(fromId: String, toId: String, amount: Long, note: String = "") = db.withTransaction {
+    suspend fun transfer(
+        fromId: String,
+        toId: String,
+        amount: Long,
+        note: String = "",
+        dateMillis: Long = System.currentTimeMillis()
+    ) = db.withTransaction {
         require(fromId != toId && amount > 0) { "Rekening atau nominal tidak valid" }
+        require(dateMillis > 0L) { "Tanggal transaksi tidak valid" }
         val from = dao.account(fromId) ?: error("Rekening asal tidak ditemukan")
         val to = dao.account(toId) ?: error("Rekening tujuan tidak ditemukan")
         requireCanHold(from, from.balance - amount, "Saldo tidak cukup")
         dao.putAccount(from.copy(balance = from.balance - amount))
         dao.putAccount(to.copy(balance = to.balance + amount))
         val group = id()
-        val now = System.currentTimeMillis()
         dao.putTransaction(
-            TransactionEntity(id(), "transfer_out", amount, "", fromId, now, note, transferGroupId = group, categoryId = CategoryIds.TRANSFER)
+            TransactionEntity(id(), "transfer_out", amount, "", fromId, dateMillis, note, transferGroupId = group, categoryId = CategoryIds.TRANSFER)
         )
         dao.putTransaction(
-            TransactionEntity(id(), "transfer_in", amount, "", toId, now, note, transferGroupId = group, categoryId = CategoryIds.TRANSFER)
+            TransactionEntity(id(), "transfer_in", amount, "", toId, dateMillis, note, transferGroupId = group, categoryId = CategoryIds.TRANSFER)
         )
     }
 

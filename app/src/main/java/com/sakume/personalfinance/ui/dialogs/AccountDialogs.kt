@@ -1,24 +1,52 @@
 package com.sakume.personalfinance.ui.dialogs
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sakume.personalfinance.data.ACCOUNT_TYPES
 import com.sakume.personalfinance.data.AccountEntity
 import com.sakume.personalfinance.data.accountTypeLabel
 import com.sakume.personalfinance.ui.FinanceViewModel
 import com.sakume.personalfinance.ui.components.AccountField
-import com.sakume.personalfinance.ui.components.CashTransferDialog
 import com.sakume.personalfinance.ui.components.ChoiceField
 import com.sakume.personalfinance.ui.components.ConfirmDialog
 import com.sakume.personalfinance.ui.components.FormSheet
 import com.sakume.personalfinance.ui.components.MoneyField
 import com.sakume.personalfinance.ui.components.TextField
+import com.sakume.personalfinance.ui.components.TransactionDateAction
+import com.sakume.personalfinance.ui.components.TransactionDateOptions
+import com.sakume.personalfinance.ui.components.TransactionDatePicker
 import com.sakume.personalfinance.ui.components.rememberChoiceState
 import com.sakume.personalfinance.ui.components.rememberMoneyState
 import com.sakume.personalfinance.ui.components.rememberTextState
+import com.sakume.personalfinance.ui.components.rememberTransactionDateState
 import com.sakume.personalfinance.ui.isCashAccount
+import com.sakume.personalfinance.ui.rupiah
+import com.sakume.personalfinance.ui.theme.Ink
+import com.sakume.personalfinance.ui.theme.Muted
+import com.sakume.personalfinance.ui.theme.Red
+import com.sakume.personalfinance.ui.theme.SakuSp
 
 data class AddAccountForm(
     val name: String,
@@ -98,55 +126,115 @@ data class TransferForm(
     val from: AccountEntity?,
     val to: AccountEntity?,
     val amount: Long,
-    val note: String
+    val note: String,
+    val dateMillis: Long
 )
+
+/** Jenis transfer disimpulkan dari tipe rekening, bukan dipilih manual. */
+private enum class TransferKind(val label: String?, val defaultNote: String) {
+    Transfer(null, ""),
+    Withdraw("Tarik tunai", "Tarik tunai"),
+    Deposit("Setor tunai", "Setor tunai")
+}
+
+private fun transferKind(from: AccountEntity?, to: AccountEntity?): TransferKind = when {
+    from == null || to == null || from.id == to.id -> TransferKind.Transfer
+    isCashAccount(to) && !isCashAccount(from) -> TransferKind.Withdraw
+    isCashAccount(from) && !isCashAccount(to) -> TransferKind.Deposit
+    else -> TransferKind.Transfer
+}
 
 @Composable
 fun TransferDialog(vm: FinanceViewModel, onDismiss: () -> Unit) {
     val accounts by vm.accounts.collectAsStateWithLifecycle()
     val amount = rememberMoneyState("transfer.amount", required = true)
     val note = rememberTextState("transfer.note")
+    val date = rememberTransactionDateState("transfer.date", null)
     val from = rememberChoiceState("transfer.from", optionCount = accounts.size)
-    val to = rememberChoiceState("transfer.to", optionCount = accounts.size)
+    val to = rememberChoiceState("transfer.to", initialIndex = 1, optionCount = accounts.size)
+
+    val source = from.selected(accounts)
+    val target = to.selected(accounts)
+    val kind = transferKind(source, target)
+    val enoughAccounts = accounts.size >= 2
+    val sameAccount = source != null && target != null && source.id == target.id
+    val shortfall = if (source != null && amount.amount > 0 && !source.canHold(source.balance - amount.amount)) {
+        if (source.isCredit) "Limit kredit ${source.name} tidak cukup" else "Saldo ${source.name} tidak cukup"
+    } else null
+
     FormSheet(
-        title = "Transfer saldo",
-        canSubmit = amount.problem == null && note.problem == null,
+        title = "Transfer",
+        canSubmit = amount.problem == null && note.problem == null && enoughAccounts && !sameAccount && shortfall == null,
         onDismiss = onDismiss,
-        resetErrorOn = listOf(amount.value, note.value, from.index, to.index),
+        resetErrorOn = listOf(amount.value, note.value, from.index, to.index) + date.editKey,
+        headerAction = { TransactionDateAction(date) },
+        belowHeader = { TransactionDateOptions(date) },
         onSubmit = {
-            val form = TransferForm(from.selected(accounts), to.selected(accounts), amount.amount, note.text)
-            val source = form.from
-            val target = form.to
+            val form = TransferForm(
+                from = source,
+                to = target,
+                amount = amount.amount,
+                note = note.text.trim().ifBlank { kind.defaultNote },
+                dateMillis = date.resolve()
+            )
+            val src = form.from
+            val dst = form.to
             when {
-                accounts.size < 2 -> "Butuh minimal dua rekening"
-                source == null || target == null -> "Pilih rekening asal dan tujuan"
-                source.id == target.id -> "Rekening asal dan tujuan harus berbeda"
+                !enoughAccounts -> "Butuh minimal dua rekening"
+                src == null || dst == null -> "Pilih rekening asal dan tujuan"
+                src.id == dst.id -> "Rekening asal dan tujuan harus berbeda"
                 form.amount <= 0 -> "Nominal harus lebih dari nol"
-                else -> vm.attempt { transfer(source.id, target.id, form.amount, form.note) }
+                else -> vm.attempt { transfer(src.id, dst.id, form.amount, form.note, form.dateMillis) }
             }
         }
     ) {
+        if (!enoughAccounts) {
+            Text("Butuh minimal dua rekening untuk transfer.", color = Muted, fontSize = SakuSp.Label)
+        }
         MoneyField(amount, "Nominal", autoZero = true)
         TextField(note, "Catatan (opsional)")
-        AccountField("Dari rekening", accounts, from)
-        AccountField("Ke rekening", accounts, to)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                AccountField("Dari", accounts, from, showBalance = false)
+            }
+            if (enoughAccounts) {
+                SwapAccountsButton {
+                    val first = from.index
+                    from.index = to.index
+                    to.index = first
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                AccountField("Ke", accounts, to, showBalance = false)
+            }
+        }
+        val info = listOfNotNull(
+            kind.label?.let { "$it" },
+            source?.let { acc ->
+                if (acc.isCredit) acc.availableCredit?.let { "Limit tersedia ${rupiah(it)}" }
+                else "Saldo ${rupiah(acc.balance)}"
+            }
+        ).joinToString(" : ")
+        when {
+            sameAccount -> Text("Rekening asal dan tujuan harus berbeda.", color = Red, fontSize = SakuSp.Label)
+            shortfall != null -> Text(shortfall, color = Red, fontSize = SakuSp.Label)
+            info.isNotBlank() -> Text(info, color = Muted, fontSize = SakuSp.Label)
+        }
     }
+    TransactionDatePicker(date)
 }
 
 @Composable
-fun CashDialog(vm: FinanceViewModel, onDismiss: () -> Unit) {
-    val accounts by vm.accounts.collectAsStateWithLifecycle()
-    CashTransferDialog(
-        accounts = accounts,
-        isCash = { isCashAccount(it) },
-        onDismiss = { onDismiss() }
-    ) { isWithdraw, otherAccount, cashAccount, amount, note ->
-        if (isWithdraw) {
-            val finalNote = note.ifBlank { "Tarik tunai" }
-            vm.attempt { transfer(otherAccount.id, cashAccount.id, amount, finalNote) }
-        } else {
-            val finalNote = note.ifBlank { "Setor tunai" }
-            vm.attempt { transfer(cashAccount.id, otherAccount.id, amount, finalNote) }
-        }
+private fun SwapAccountsButton(onClick: () -> Unit) {
+    Box(
+        Modifier
+            .padding(horizontal = 6.dp, vertical = 6.dp)
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(Color.White)
+            .clickable(role = Role.Button, onClickLabel = "Tukar rekening asal dan tujuan", onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(Icons.Filled.SwapHoriz, contentDescription = null, tint = Ink, modifier = Modifier.size(20.dp))
     }
 }

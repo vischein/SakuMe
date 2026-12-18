@@ -36,13 +36,18 @@ fun buildDisplayTransactions(
 
             val toName = input?.accountId?.let { accountsById[it]?.name } ?: "Rekening"
 
+            val toCash = input?.accountId?.let { accountsById[it] }?.let(::isCashAccount) == true
+            val fromCash = accountsById[out.accountId]?.let(::isCashAccount) == true
+
             val isCashOut =
                 out.note.contains("tarik tunai", ignoreCase = true) ||
+                    toCash ||
                     toName.equals("Cash", ignoreCase = true) ||
                     toName.contains("Dompet Tunai", ignoreCase = true)
 
             val isCashIn =
                 out.note.contains("setor tunai", ignoreCase = true) ||
+                    fromCash ||
                     fromName.equals("Cash", ignoreCase = true) ||
                     fromName.contains("Dompet Tunai", ignoreCase = true)
 
