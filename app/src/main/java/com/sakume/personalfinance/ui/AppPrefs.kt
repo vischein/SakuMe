@@ -16,6 +16,7 @@ object AppPrefs {
     private const val KEY_NOTIFIED_PROCESSING_ERROR = "notified_processing_error"
     private const val KEY_AUTO_BACKUP = "auto_backup_enabled"
     private const val KEY_AUTO_BACKUP_KEEP = "auto_backup_keep"
+    private const val KEY_AUTO_BACKUP_MODE = "auto_backup_mode"
     private const val KEY_AUTO_BACKUP_FOLDER = "auto_backup_folder_uri"
     private const val KEY_AUTO_BACKUP_HASH = "auto_backup_last_hash"
     private const val KEY_AUTO_BACKUP_LAST = "auto_backup_last_millis"
@@ -29,6 +30,8 @@ object AppPrefs {
     const val DEFAULT_MAX_CATCHUP_DAYS = 30
     const val DEFAULT_BILL_REMINDER_HOUR = 8
     const val DEFAULT_BACKUP_KEEP = 30
+    const val BACKUP_MODE_DAILY = "daily"
+    const val BACKUP_MODE_ON_CHANGE = "change"
     val REMINDER_HOURS = listOf(6, 7, 8, 9, 12, 18, 20)
     val EARLY_OPTIONS = listOf(0, 1, 3, 7)
     val BACKUP_KEEP_OPTIONS = listOf(7, 14, 30, 60)
@@ -130,6 +133,16 @@ object AppPrefs {
 
     fun setAutoBackupKeep(context: Context, keep: Int) {
         prefs(context).edit().putInt(KEY_AUTO_BACKUP_KEEP, keep.coerceIn(3, 365)).apply()
+    }
+
+    fun autoBackupMode(context: Context): String =
+        prefs(context).getString(KEY_AUTO_BACKUP_MODE, BACKUP_MODE_DAILY)
+            ?.takeIf { it == BACKUP_MODE_DAILY || it == BACKUP_MODE_ON_CHANGE }
+            ?: BACKUP_MODE_DAILY
+
+    fun setAutoBackupMode(context: Context, mode: String) {
+        val clean = if (mode == BACKUP_MODE_ON_CHANGE) BACKUP_MODE_ON_CHANGE else BACKUP_MODE_DAILY
+        prefs(context).edit().putString(KEY_AUTO_BACKUP_MODE, clean).apply()
     }
 
     fun autoBackupFolder(context: Context): String? =

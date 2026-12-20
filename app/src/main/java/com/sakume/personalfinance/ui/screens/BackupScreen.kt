@@ -84,6 +84,7 @@ fun BackupScreen(
     val context = LocalContext.current
     var autoEnabled by remember(refreshKey) { mutableStateOf(AppPrefs.autoBackupEnabled(context)) }
     var keep by remember(refreshKey) { mutableStateOf(AppPrefs.autoBackupKeep(context)) }
+    var mode by remember(refreshKey) { mutableStateOf(AppPrefs.autoBackupMode(context)) }
     val lastMillis = remember(refreshKey) { AppPrefs.autoBackupLastMillis(context) }
     val folderLabel = remember(refreshKey) { BackupManager.folderLabel(context) }
     val folderWritable = remember(refreshKey) { BackupManager.folderWritable(context) }
@@ -166,8 +167,12 @@ fun BackupScreen(
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
                         Text("Backup otomatis", fontWeight = FontWeight.Bold, color = Ink, fontSize = SakuSp.BodyLarge)
                         Text(
-                            "Tersimpan sendiri setiap kamu menutup app (hanya jika ada perubahan) dan tiap 12 jam. " +
-                                "Berisi semua data dan pengaturan.",
+                            if (mode == AppPrefs.BACKUP_MODE_DAILY)
+                                "Dibuat otomatis satu kali per hari, pada saat pertama kamu menutup app atau tiap 12 jam, " +
+                                    "hanya jika ada perubahan. Berisi semua data dan pengaturan."
+                            else
+                                "Tersimpan sendiri setiap kamu menutup app (hanya jika ada perubahan) dan tiap 12 jam. " +
+                                    "Berisi semua data dan pengaturan.",
                             color = Muted, fontSize = SakuSp.Caption
                         )
                     }
@@ -186,7 +191,24 @@ fun BackupScreen(
                     if (lastMillis > 0) "Terakhir disimpan: ${dateTime(lastMillis)}" else "Belum ada backup otomatis.",
                     color = Muted, fontSize = SakuSp.Caption
                 )
-                Text("Simpan riwayat", color = Ink, fontSize = SakuSp.Label, fontWeight = FontWeight.SemiBold)
+                Text("Frekuensi", color = Ink, fontSize = SakuSp.Label, fontWeight = FontWeight.SemiBold)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item {
+                        Chip("Sekali sehari", mode == AppPrefs.BACKUP_MODE_DAILY) {
+                            mode = AppPrefs.BACKUP_MODE_DAILY
+                            AppPrefs.setAutoBackupMode(context, AppPrefs.BACKUP_MODE_DAILY)
+                            onPrefsChanged()
+                        }
+                    }
+                    item {
+                        Chip("Setiap ada perubahan", mode == AppPrefs.BACKUP_MODE_ON_CHANGE) {
+                            mode = AppPrefs.BACKUP_MODE_ON_CHANGE
+                            AppPrefs.setAutoBackupMode(context, AppPrefs.BACKUP_MODE_ON_CHANGE)
+                            onPrefsChanged()
+                        }
+                    }
+                }
+                Text("Simpan riwayat harian", color = Ink, fontSize = SakuSp.Label, fontWeight = FontWeight.SemiBold)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(AppPrefs.BACKUP_KEEP_OPTIONS.size) { i ->
                         val n = AppPrefs.BACKUP_KEEP_OPTIONS[i]
@@ -206,6 +228,12 @@ fun BackupScreen(
                     Spacer(Modifier.width(8.dp))
                     Text("Backup sekarang")
                 }
+                Text(
+                    "Disimpan sebagai file terpisah dan tidak menimpa backup harian. " +
+                        "Hanya 10 backup manual terakhir yang disimpan. Sebelum menghapus aset, rekening, " +
+                        "atau beberapa transaksi sekaligus, salinan pengaman dibuat otomatis (5 terakhir disimpan).",
+                    color = Muted, fontSize = SakuSp.Caption
+                )
             }
         }
 
@@ -257,7 +285,7 @@ fun BackupScreen(
         when {
             list == null -> item { Text("Memuat…", color = Muted, fontSize = SakuSp.Label) }
             list.isEmpty() -> item {
-                Card { Text("Belum ada backup. Ketuk \"Backup sekarang\" atau tutup app, backup akan dibuat otomatis.", color = Muted, fontSize = SakuSp.Label) }
+                Card { Text("Belum ada backup. Ketuk \"Backup sekarang\" atau tunggu backup otomatis berikutnya.", color = Muted, fontSize = SakuSp.Label) }
             }
             else -> items(list, key = { (if (it.inFolder) "f:" else "i:") + it.name }) { e ->
                 BackupRow(e) { pending = e }
@@ -346,6 +374,8 @@ private fun BackupRow(e: BackupEntry, onClick: () -> Unit) {
             !e.valid -> add("Rusak" to true)
         }
         if (e.kind == BackupManager.Kind.PRE_IMPORT) add("Sebelum impor" to false)
+        if (e.kind == BackupManager.Kind.MANUAL) add("Manual" to false)
+        if (e.kind == BackupManager.Kind.SAFETY) add("Sebelum hapus" to false)
         if (e.valid && e.passwordProtected) add("Berpassword" to false)
     }
     Surface(

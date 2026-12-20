@@ -205,7 +205,10 @@ fun DeleteTransactionsDialog(vm: FinanceViewModel, targetIds: List<String>, onDi
     val ids = targetIds
     ConfirmDialog(
         title = "Hapus ${ids.size} transaksi? Saldo rekening akan dikembalikan.",
-        confirm = { vm.attempt { deleteTransactions(ids) } },
+        confirm = {
+            if (ids.size > 1) vm.attemptWithSafetyBackup("hapus-transaksi") { deleteTransactions(ids) }
+            else vm.attempt { deleteTransactions(ids) }
+        },
         cancel = { onDismiss() }
     )
 }

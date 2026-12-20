@@ -89,7 +89,7 @@ fun DeleteInvestmentDialog(vm: FinanceViewModel, assetId: String, onDismiss: () 
         else "Hapus aset dan kembalikan sisa kontribusi ke rekening asal? Biaya admin yang sudah dibayar tidak dikembalikan.",
         confirm = {
             val id = assetId
-            vm.attempt { deleteInvestment(id) }
+            vm.attemptWithSafetyBackup("hapus-aset") { deleteInvestment(id) }
         },
         cancel = { onDismiss() }
     )

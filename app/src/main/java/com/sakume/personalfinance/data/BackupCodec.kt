@@ -43,7 +43,8 @@ import java.util.UUID
     val billReminderHour: Int? = null,
     val billReminderEarlyDays: Int? = null,
     val autoBackupEnabled: Boolean? = null,
-    val autoBackupKeep: Int? = null
+    val autoBackupKeep: Int? = null,
+    val autoBackupMode: String? = null
 )
 object BackupCodec {
     const val FORMAT_VERSION = 4

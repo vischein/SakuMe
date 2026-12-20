@@ -161,6 +161,11 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    suspend fun attemptWithSafetyBackup(reason: String, action: suspend FinanceRepository.() -> Unit): String? {
+        BackupManager.saveSafetyBackup(getApplication(), reason)
+        return attempt(action)
+    }
+
     suspend fun attempt(action: suspend FinanceRepository.() -> Unit): String? =
         viewModelScope.async {
             try {
@@ -188,6 +193,7 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
     fun recalculateBalances(onDone: () -> Unit = {}, error: (String) -> Unit = { report(it) }) {
         viewModelScope.launch {
             try {
+                BackupManager.saveSafetyBackup(getApplication(), "hitung-ulang-saldo")
                 repo.recalculateBalances()
                 onDone()
             } catch (e: CancellationException) {
@@ -411,6 +417,6 @@ class FinanceViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun backupNow(onDone: (BackupManager.Outcome) -> Unit) {
-        viewModelScope.launch { onDone(BackupManager.runBackup(getApplication(), force = true, source = "manual")) }
+        viewModelScope.launch { onDone(BackupManager.runBackup(getApplication(), force = true, source = "manual", asManual = true)) }
     }
 }

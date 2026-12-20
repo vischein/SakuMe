@@ -18,14 +18,18 @@ object BackupManager {
     private const val DIR = "backups"
     private const val PREFIX_DAILY = "sakume_backup_"
     private const val PREFIX_PRE_IMPORT = "sakume_sebelum_impor_"
+    private const val PREFIX_MANUAL = "sakume_manual_"
+    private const val PREFIX_SAFETY = "sakume_sebelum_hapus_"
     private const val KEEP_PRE_IMPORT = 3
+    private const val KEEP_MANUAL = 10
+    private const val KEEP_SAFETY = 5
     private const val AGE_PRUNE_MIN_COUNT = 4
     private const val HEAD_CHARS = 512
     private const val MAGIC_PW1 = "SAKUMEENCPW1"
 
     private val mutex = Mutex()
 
-    enum class Kind { DAILY, PRE_IMPORT }
+    enum class Kind { DAILY, MANUAL, SAFETY, PRE_IMPORT }
 
     enum class Status { SAVED, SKIPPED, FAILED }
 
@@ -55,7 +59,8 @@ object BackupManager {
         billReminderHour = AppPrefs.billReminderHour(context),
         billReminderEarlyDays = AppPrefs.billReminderEarlyDays(context),
         autoBackupEnabled = AppPrefs.autoBackupEnabled(context),
-        autoBackupKeep = AppPrefs.autoBackupKeep(context)
+        autoBackupKeep = AppPrefs.autoBackupKeep(context),
+        autoBackupMode = AppPrefs.autoBackupMode(context)
     )
 
     fun applySettings(context: Context, s: BackupSettings?) {
@@ -70,15 +75,27 @@ object BackupManager {
             if (it) BackupWorker.enqueuePeriodic(context) else BackupWorker.cancel(context)
         }
         s.autoBackupKeep?.let { AppPrefs.setAutoBackupKeep(context, it) }
+        s.autoBackupMode?.let { AppPrefs.setAutoBackupMode(context, it) }
         AppPrefs.setAutoBackupState(context, "", AppPrefs.autoBackupLastMillis(context))
     }
 
-    suspend fun runBackup(context: Context, force: Boolean = false, source: String = "auto"): Outcome =
+    suspend fun runBackup(
+        context: Context,
+        force: Boolean = false,
+        source: String = "auto",
+        asManual: Boolean = false
+    ): Outcome =
         withContext(Dispatchers.IO) {
             mutex.withLock {
                 try {
-                    if (!force && !AppPrefs.autoBackupEnabled(context)) {
+                    val forced = force || asManual
+                    if (!forced && !AppPrefs.autoBackupEnabled(context)) {
                         return@withLock Outcome(Status.SKIPPED, "Backup otomatis nonaktif")
+                    }
+                    if (!forced && AppPrefs.autoBackupMode(context) == AppPrefs.BACKUP_MODE_DAILY &&
+                        dailyBackupDone(context, System.currentTimeMillis())
+                    ) {
+                        return@withLock Outcome(Status.SKIPPED, "Backup harian hari ini sudah ada")
                     }
                     val repo = FinanceRepository(AppDatabase.get(context))
                     val data = repo.snapshot()
@@ -89,7 +106,7 @@ object BackupManager {
                     }
                     val settings = currentSettings(context)
                     val hash = sha256(BackupCodec.encode(stable(data).copy(settings = settings)))
-                    if (!force && hash == AppPrefs.autoBackupLastHash(context)) {
+                    if (!forced && hash == AppPrefs.autoBackupLastHash(context)) {
                         return@withLock Outcome(Status.SKIPPED, "Tidak ada perubahan sejak backup terakhir")
                     }
 
@@ -107,8 +124,8 @@ object BackupManager {
                     val back = BackupCodec.decodeMaybeEncrypted(context, encrypted)
                     check(back.copy(meta = null, settings = null) == data) { "Verifikasi backup gagal" }
 
-                    val name = pickTodayName(context, now)
-                    val isNewBackup = !File(dir(context), name).exists()
+                    val name = if (asManual) stampedName(context, PREFIX_MANUAL, now) else pickTodayName(context, now)
+                    val isNewBackup = !asManual && !File(dir(context), name).exists()
                     writeAtomic(File(dir(context), name), encrypted)
                     pruneInternal(context)
                     if (isNewBackup) pruneInternalByAge(context, now)
@@ -212,6 +229,37 @@ object BackupManager {
         }
     }
 
+    suspend fun saveSafetyBackup(context: Context, reason: String): String? = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            try {
+                val data = FinanceRepository(AppDatabase.get(context)).snapshot()
+                if (data.isEmptyOfUserData()) return@withLock null
+                val now = System.currentTimeMillis()
+                val payload = data.copy(
+                    meta = BackupMeta(
+                        createdAtMillis = now,
+                        appVersion = appVersion(context),
+                        source = "pre-$reason"
+                    ),
+                    settings = currentSettings(context)
+                )
+                val encoded = BackupCodec.encodeForBackup(context, payload)
+                val back = BackupCodec.decodeMaybeEncrypted(context, encoded)
+                check(back.copy(meta = null, settings = null) == data) { "Verifikasi backup pengaman gagal" }
+                val name = stampedName(context, PREFIX_SAFETY, now)
+                val target = File(dir(context), name)
+                writeAtomic(target, encoded)
+                if (!(target.exists() && target.length() > 0L)) return@withLock null
+                pruneInternal(context)
+                name
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
     suspend fun savePreImport(context: Context, data: BackupData): String? = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (data.isEmptyOfUserData()) return@withLock null
@@ -305,6 +353,8 @@ object BackupManager {
 
     private fun kindOf(name: String): Kind? = when {
         name.startsWith(PREFIX_DAILY) -> Kind.DAILY
+        name.startsWith(PREFIX_MANUAL) -> Kind.MANUAL
+        name.startsWith(PREFIX_SAFETY) -> Kind.SAFETY
         name.startsWith(PREFIX_PRE_IMPORT) -> Kind.PRE_IMPORT
         else -> null
     }
@@ -405,6 +455,22 @@ object BackupManager {
             contributions.isEmpty() && debts.isEmpty() && schedules.isEmpty() && salaries.isEmpty() &&
             holdings.isEmpty()
 
+    private fun dailyBackupDone(context: Context, nowMillis: Long): Boolean {
+        val todayPrefix = PREFIX_DAILY + dayStamp(nowMillis)
+        val hasInternal = dir(context).listFiles { f ->
+            f.isFile && f.name.startsWith(todayPrefix) && f.name.endsWith(".json")
+        }?.isNotEmpty() == true
+        if (!hasInternal) return false
+        val folder = AppPrefs.autoBackupFolder(context) ?: return true
+        return folderHasFile(context, folder, "$todayPrefix.json")
+    }
+
+    private fun stampedName(context: Context, prefix: String, nowMillis: Long): String {
+        val base = prefix + SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.US).format(Date(nowMillis))
+        if (!File(dir(context), "$base.json").exists()) return "$base.json"
+        return base + "_" + String.format(Locale.US, "%03d", nowMillis % 1000) + ".json"
+    }
+
     private fun pickTodayName(context: Context, nowMillis: Long): String {
         val todayPrefix = PREFIX_DAILY + dayStamp(nowMillis)
         val base = "$todayPrefix.json"
@@ -441,6 +507,12 @@ object BackupManager {
         files.filter { kindOf(it.name) == Kind.DAILY && it.name.endsWith(".json") }
             .sortedByDescending { it.name }
             .drop(keep).forEach { it.delete() }
+        files.filter { kindOf(it.name) == Kind.MANUAL && it.name.endsWith(".json") }
+            .sortedByDescending { it.name }
+            .drop(KEEP_MANUAL).forEach { it.delete() }
+        files.filter { kindOf(it.name) == Kind.SAFETY && it.name.endsWith(".json") }
+            .sortedByDescending { it.name }
+            .drop(KEEP_SAFETY).forEach { it.delete() }
         files.filter { kindOf(it.name) == Kind.PRE_IMPORT && it.name.endsWith(".json") }
             .sortedByDescending { it.name }
             .drop(KEEP_PRE_IMPORT).forEach { it.delete() }
@@ -519,6 +591,11 @@ object BackupManager {
                 .filter { it.isFile && it.name?.let { n -> kindOf(n) == Kind.DAILY } == true }
                 .sortedByDescending { it.name }
                 .drop(keep)
+                .forEach { it.delete() }
+            tree.listFiles()
+                .filter { it.isFile && it.name?.let { n -> kindOf(n) == Kind.MANUAL } == true }
+                .sortedByDescending { it.name }
+                .drop(KEEP_MANUAL)
                 .forEach { it.delete() }
         } catch (_: Exception) {
         }

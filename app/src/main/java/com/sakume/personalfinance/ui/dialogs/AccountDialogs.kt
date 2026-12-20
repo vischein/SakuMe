@@ -116,7 +116,7 @@ fun DeleteAccountDialog(vm: FinanceViewModel, targetId: String, onDismiss: () ->
         title = if (acc == null) "Hapus rekening?"
         else "Hapus rekening \"${acc.name}\"? Saldo harus Rp0. Riwayat transaksi rekening ini ikut dihapus.",
         confirm = {
-            if (acc == null) null else vm.attempt { deleteAccount(acc.id) }
+            if (acc == null) null else vm.attemptWithSafetyBackup("hapus-rekening") { deleteAccount(acc.id) }
         },
         cancel = { onDismiss() }
     )
