@@ -86,7 +86,7 @@ fun DeleteInvestmentDialog(vm: FinanceViewModel, assetId: String, onDismiss: () 
     ConfirmDialog(
         title = if (investments.firstOrNull { it.id == assetId }?.isGoal == true)
             "Hapus goal ini dan kembalikan semua tabungan ke rekening asal?"
-        else "Hapus aset dan refund semua kontribusi beserta biaya admin ke rekening yang dipilih?",
+        else "Hapus aset dan kembalikan sisa kontribusi ke rekening asal? Biaya admin yang sudah dibayar tidak dikembalikan.",
         confirm = {
             val id = assetId
             vm.attempt { deleteInvestment(id) }

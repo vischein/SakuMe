@@ -662,23 +662,23 @@ class FinanceRepository(private val db: AppDatabase) {
 
     suspend fun deleteInvestment(assetId: String) = db.withTransaction {
         val asset = dao.investment(assetId) ?: return@withTransaction
-        val contributions = dao.contributions(assetId)
-        contributions.groupBy { it.accountId }.forEach { (accountId, lots) ->
-            val total = lots.sumOf { it.amount }
-            if (total > 0) {
-                val account = dao.account(accountId) ?: error("Rekening kontribusi tidak ditemukan")
+        val refunds = LinkedHashMap<String, Long>()
+        dao.contributions(assetId).forEach { c ->
+            refunds[c.accountId] = (refunds[c.accountId] ?: 0L) + c.amount
+        }
+        val now = System.currentTimeMillis()
+        val label = if (asset.isGoal) "Pengembalian tabungan dari ${asset.name}" else "Refund dari ${asset.name}"
+        refunds.forEach { (accountId, total) ->
+            if (total > 0L) {
+                val account = dao.account(accountId) ?: error("Rekening refund tidak ditemukan")
                 dao.putAccount(account.copy(balance = account.balance + total))
+                dao.putTransaction(
+                    TransactionEntity(
+                        id(), "income", total, "", accountId, now,
+                        label, assetId, categoryId = investmentCategoryId(asset)
+                    )
+                )
             }
-        }
-
-        dao.feeTransactionsForInvestment(assetId).groupBy { it.accountId }.forEach { (accountId, fees) ->
-            val account = dao.account(accountId) ?: error("Rekening biaya admin tidak ditemukan")
-            dao.putAccount(account.copy(balance = account.balance + fees.sumOf { it.amount }))
-            fees.forEach { dao.deleteTransaction(it.id) }
-        }
-
-        dao.transactionsForInvestment(assetId).forEach { transaction ->
-            dao.deleteTransaction(transaction.id)
         }
         dao.deleteContributions(assetId)
         dao.deleteHoldingsForPlatform(assetId)
